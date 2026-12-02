@@ -2,7 +2,7 @@
 
 The Events hub extends PNEC’s existing Flask and SQLAlchemy calendar. The capstone work uses the same three model operations as the lesson and connects them to the public Events page and the administrator editor. [Open Coding Society lesson](https://pages.opencodingsociety.com/csp/database-models/)
 
-The PNEC Capstone Kanban already tracks this area in **Add connected PNEC preparedness and community tools**. The Events implementation uses that issue as its tracking reference and follows the existing tool-first page redesign. The December 1 Terri agenda identifies stale event listings and calendar ownership as discussion topics. The hub puts the live calendar and upcoming list first and moves legacy event information into the archive. [Existing Kanban issue](https://github.com/samanviy17-crypto/team-portfolio/issues/7) · [Page redesign](https://github.com/samanviy17-crypto/pages/issues/5) · [Terri agenda](https://github.com/samanviy17-crypto/team-portfolio/issues/55)
+The PNEC Capstone Kanban has no standalone Events calendar issue. The open page redesign issue explicitly covers Events and the calendar, so it is the review reference. The broader community-tools issue #7 is closed. The December 1 Terri agenda identifies stale event listings and calendar ownership as discussion topics. The hub puts the live calendar and upcoming list first and moves legacy event information into the archive. [Existing Kanban page redesign](https://github.com/samanviy17-crypto/pages/issues/5) · [Terri agenda](https://github.com/samanviy17-crypto/team-portfolio/issues/55)
 
 ## Model and schema
 
@@ -102,20 +102,88 @@ The frontend source is `pnec-frontend-review/_data/pnec_events.json`, a native `
 - The **Card** names the accessible event detail group. Its **Key points** order controls where the start and end, category, location, and description are rendered for records returned by the API.
 - The filter **Heading** and **Key points** supply the label and category choices. The editor **Headings**, **Link cards**, and **Buttons** supply the editor labels, field order, time-zone guidance, and action labels. Known category keys and canonical URL fragments identify the controls.
 
-The hosted registry provides presentation components. PNEC supplies the calendar grid, event selection, native form inputs, and accessibility behavior in `_includes/events-calendar-panel.html`, `_includes/events-editor.html`, and `assets/js/pages/events-page.js` in the frontend repository. The existing PNEC backend still owns authentication, field and status validation, CRUD, and persistence. The Builder document contains presentation data and no event records or account data.
+The hosted registry has a Class Calendar block tied to OCS course data. PNEC supplies the calendar grid, event selection, native form inputs, and accessibility behavior in `_includes/events-calendar-panel.html`, `_includes/events-editor.html`, and `assets/js/pages/events-page.js` in the frontend repository. The existing PNEC backend still owns authentication, field and status validation, CRUD, and persistence. The Builder document contains presentation data and no event records or account data.
+
+## How the UI Builder, frontend, API, and database interact
+
+```mermaid
+flowchart LR
+    B[OCS UI Builder] -->|Native JSON export| J[Jekyll and Liquid adapter]
+    J -->|OCS Grammar markup| UI[Events calendar and editor]
+    UI -->|Public GET or admin POST PATCH DELETE| A[Flask Events API]
+    A -->|Role check, validation, SQLAlchemy| E[(events)]
+    E -->|created_by FK| U[(users)]
+    M[(media_posts)] -->|event_id FK| E
+    A -->|JSON dates, status, and categories| UI
+```
+
+## OCS Grammar audit
+
+The audit compared the PNEC implementation with upstream OCS Pages commit `4fac66026535c935b5c65126322639d25015ecc4`. The scoped Sass import contains attributed upstream component rules and the `surface`, `kicker`, and `accent-tint` mixins. The live grammar compiles into the Jekyll stylesheet and uses PNEC’s existing preference tokens. [Grammar reference][grammar] · [Button grammar][button] · [Builder registry][registry] · [Builder renderer][renderer] · [School calendar block][school] · [OCS calendar backend contract][calendar]
+
+| Events component | OCS Grammar in use | PNEC exception or responsibility |
+| --- | --- | --- |
+| Hub heading and archive/admin actions | `header.ocs__stack`, `ocs__links`, and `ocs__btn`; the primary action uses `accent fill`. [Hub][hub] | Liquid allows the canonical archive destination and renders permission-sensitive actions. |
+| Calendar and upcoming layout | `ocs__split` and `ocs__split--aside-end` from the Builder Columns frame, plus `ocs__card` and `ocs__section-title` for the panels. [Hub][hub] [Calendar panel][panel] | The Events breakpoint stacks both panels early when calendar controls need room. |
+| Month controls and day grid | `ocs__card-header`, `ocs__btn--icon`, `ocs__btn-icon`, and `ocs__btn` on days. OCS `base-grid` and `accent-tint` style the grid and selected day. [Calendar panel][panel] [Controller][controller] [Sass][scss] | The OCS Class Calendar is configured by course, and the OCS Calendar application has its own Spring endpoints, periods, and roles. PNEC implements Pacific month arithmetic, filtered reads, event markers, keyboard buttons, and status announcements. |
+| Event details and archive disclosure | Native `details/summary` wraps an `ocs__card` for API fields; the archive’s new disclosure also uses `ocs__card`. [Hub][hub] [Controller][controller] [Archive][archive] | PNEC populates the card from the API, keeps event text literal, and applies Builder Key points order. Existing historical article layout is retained. |
+| Filters and editor | `ocs__field`, `ocs__label`, `ocs__input`, and `ocs__split` for form grouping. [Hub][hub] [Editor][editor] | PNEC owns the native control types, keys, required fields, safe labels, and error/permission handling. Builder Key points and Link cards carry presentation choices. |
+| CRUD, calendar navigation, and retry buttons | `ocs__btn` and `ocs__links` for script-generated action rows, editor actions, retry, and calendar export. [Calendar panel][panel] [Editor][editor] [Controller][controller] | PNEC binds behavior through its existing DOM hooks and keeps touch target sizes and visible keyboard focus. |
+| Global navigation | The existing data-driven OCS header and contextual navigation render the sixth category and current-page markers. [Navigation data][navigation] [Shared header][header] | The Events tab, archive, and legacy admin route use the shared PNEC navigation adapter and role checks. |
+| Typography, spacing, and theme | `kicker`, `surface`, native stack/split spacing, toolkit Sass spacing tokens, and shared `--pref-*`, `--panel`, and `--ui-border` values. [Vendored grammar][vendor] [Sass][scss] | Shared PNEC button shape and contrast tokens, compact mobile padding, calendar markers, disclosure layout, and localized labels remain scoped to Events. TTS uses the existing site read-aloud control. |
+| Builder export grammar | Native v1 `ocs-ui-page` with registered Stack/Columns frames and Page header, Heading, Card, Key points, Link cards, and Buttons blocks. [JSON export][export] | Stable block IDs and allowlisted field anchors identify PNEC controls. Exported presentation is imported at build time and carries no event or account records. |
+
+[grammar]: https://github.com/Open-Coding-Society/pages/blob/4fac66026535c935b5c65126322639d25015ecc4/_sass/open-coding/README.md
+[button]: https://github.com/Open-Coding-Society/pages/blob/4fac66026535c935b5c65126322639d25015ecc4/_sass/open-coding/elements/buttons/button-grammar.md
+[registry]: https://github.com/Open-Coding-Society/pages/blob/4fac66026535c935b5c65126322639d25015ecc4/_projects/systems/ui-builder/data/ui_builder.yml
+[renderer]: https://github.com/Open-Coding-Society/pages/blob/4fac66026535c935b5c65126322639d25015ecc4/_projects/systems/ui-builder/js/render.js
+[school]: https://github.com/Open-Coding-Society/pages/blob/4fac66026535c935b5c65126322639d25015ecc4/_projects/systems/ui-builder/data/ui_builder_school.yml
+[calendar]: https://github.com/Open-Coding-Society/pages/blob/4fac66026535c935b5c65126322639d25015ecc4/_projects/systems/calendar/README.md#api-endpoints
+
+[hub]: https://github.com/samanviy17-crypto/pnec-frontend-review/blob/feature/events-calendar/_includes/events-hub.html
+[panel]: https://github.com/samanviy17-crypto/pnec-frontend-review/blob/feature/events-calendar/_includes/events-calendar-panel.html
+[editor]: https://github.com/samanviy17-crypto/pnec-frontend-review/blob/feature/events-calendar/_includes/events-editor.html
+[controller]: https://github.com/samanviy17-crypto/pnec-frontend-review/blob/feature/events-calendar/assets/js/pages/events-page.js
+[archive]: https://github.com/samanviy17-crypto/pnec-frontend-review/blob/feature/events-calendar/pages/events-archive.html
+[navigation]: https://github.com/samanviy17-crypto/pnec-frontend-review/blob/feature/events-calendar/_data/ocs_navigation.yml
+[header]: https://github.com/samanviy17-crypto/pnec-frontend-review/blob/feature/events-calendar/_includes/ocs-header.html
+[vendor]: https://github.com/samanviy17-crypto/pnec-frontend-review/blob/feature/events-calendar/_sass/vendor/ocs/_events-grammar.scss
+[scss]: https://github.com/samanviy17-crypto/pnec-frontend-review/blob/feature/events-calendar/_sass/_ocs-pnec.scss
+[export]: https://github.com/samanviy17-crypto/pnec-frontend-review/blob/feature/events-calendar/_data/pnec_events.json
+
+## CSP lesson submission notes
+
+- **Popcorn prediction and observed output.** The object says `handled` and the table says `new`. The starter changes the Python attribute without executing and committing a database update.
+- **Homework Hack 1.** The original starter went from 4/7 to **7/7** after completing `update_status`.
+- **Homework Hack 2.** The original starter went from 1/7 to **7/7** after implementing `find` and `all_by`.
+- **Homework Hack 3.** The original starter went from 2/6 to **6/6** after adding rollback and deletion.
+- **Reflection #2.** The schema and CRUD request mapping above supply the project reflection. The lesson’s runner tests were executed locally using the notebook with its test sections intact. No personal MCQ score or classroom submission was recorded. [Lesson checklist](https://pages.opencodingsociety.com/csp/database-models/)
 
 ## Verification
 
 | Check | Actual result |
 | --- | --- |
 | Backend Events tests, `pytest -q tests/test_events.py` | **8 passed.** Covered all CRUD operations, fresh-session persistence, invalid status and date validation, filtering, month overlap, role enforcement, write rollback, and additive migration with legacy creator and media links. |
-| Full backend suite, `pytest -q --disable-warnings` | **200 passed, 2 failed.** Both existing failures in `tests/test_release_preparation.py` assert that the Alembic head stays at `0001_pnec_release` after upgrading. The actual head is `0002_events_calendar`. |
-| Existing frontend Node tests | **10 passed.** Ran the test targets listed in `package.json` using the local Playwright Node executable. |
-| Jekyll review build | **Passed.** `python3 scripts/build-pages.py --destination /tmp/pnec-events-site` built the project site and verified runtime configuration on 40 pages. The generated link and asset check passed across 41 HTML files. |
-| Chromium → built Jekyll frontend → disposable Flask/SQLite | **Passed.** Checked public navigation and keyboard day selection at 320, 390, 768, and 1280 CSS px, the archive link and legacy admin URL, admin create/edit/cancel/delete, validation, category filtering, persistence across reloads, and loading, error, and retry states. A browser set to Tokyo still displayed Pacific event times. The Builder-selected width ratio, form and filter labels, and accessible detail group were checked in the browser. Spanish interface labels and read-aloud dispatch passed using a synthetic compatible voice. |
-| Hosted OCS UI Builder round-trip | **Passed.** Imported, switched between Phone and Desktop previews, and downloaded the native JSON. Reopened the export and edited the hub and filter labels, panel ratio, card label and field order, and form label in the editor. A separate Jekyll build using that re-export reflected the changes at both Events URLs, including the existing required title input. The hosted editor used its browser-local store for this test. |
-| Existing navigation regression script | **Failed** at its exact five-tab expectation. The new browser tests cover the Events tab without changing the existing regression script. |
+| Full backend suite, `pytest -q --disable-warnings` | **202 passed.** The two expected head assertions now check `0002_events_calendar`; adoption, metadata parity, repeat upgrades, rollback refusal, and unexpected schema checks remain intact. |
+| Disposable MySQL 8.4.13 | **Passed.** Executed the frozen baseline, inserted a synthetic legacy user/event/media fixture, ran the Events upgrade twice, verified timestamp/category/status backfill and both relationships, exercised the downgrade guard, and checked authenticated create/update/delete and filtered persistence over PyMySQL. The container used the official `mysql:8.4` image and exposed its disposable database on loopback only. |
+| Frontend Node suite | **10 passed, 0 failed.** Ran the exact test targets and offline guard from `package.json`. |
+| Jekyll review build and generated paths | **Passed.** Validated runtime configuration for 40 pages and local links/assets across 41 HTML files. |
+| Frontend redesign browser suite | **Passed.** The navigation regression checked 102 route/viewport combinations, all six categories, contextual links, keyboard/drawer behavior, and four roles. The other checks covered 160 route/viewport combinations, preferences across eight themes and four widths, fire/login, and Helper Bot voice UI. |
+| Cross-repository release suite | **10 of 10 scripts passed.** The profile calendar route checks the new always-visible upcoming list and the monthly grid. Production-contract checks were local. |
+| Chromium with built frontend and disposable Flask/SQLite | **Passed.** Exercised navigation, keyboard day selection and responsive layout at 320, 390, 768 and 1280 CSS px; create/edit/cancel/delete; validation and category filtering; fresh GET after reload; loading, empty and error states; Spanish labels; and shared read-aloud dispatch with a synthetic compatible voice. A Tokyo browser context still displayed Pacific event times. |
+| Hosted OCS UI Builder round-trip | **Passed.** Imported, switched Phone/Desktop, and downloaded native JSON. A second editor session changed layout, labels and card field order. An isolated Jekyll build reflected those changes on both Events URLs. The editor used browser-local storage, with remote writes disabled. |
+| Device audio | Audible playback on a physical device was outside the browser-stub check. |
 
-The integration run used `pnec-frontend-review/scripts/test-events-calendar.py` with the project-site build served on loopback and `scripts/local-review-backend.py` running a migrated SQLite database with a synthetic administrator. MySQL execution and audible device playback remain unverified.
+The work used local feature branches, disposable databases, and synthetic event data.
 
-Both repository changes are on local `feature/events-calendar` branches. Test listings were confined to the disposable database.
+## Screenshots
+
+| Screenshot | What it shows |
+| --- | --- |
+| [Desktop Events calendar](docs/events-evidence/desktop-calendar.png) | Month grid, selected day, category filter, upcoming list, and active Events tab. |
+| [Mobile Events calendar](docs/events-evidence/mobile-calendar.png) | Stacked layout and keyboard-accessible day controls at 390 CSS px. |
+| [Event creation form](docs/events-evidence/creation-form.png) | Administrator editor and the PNEC-validated start and end fields. |
+| [Event details](docs/events-evidence/event-details.png) | Expansion of a synthetic event with time, category, location and description. |
+| [OCS UI Builder import](docs/events-evidence/ocs-ui-builder.png) | Native Events JSON in the hosted Builder editor. |
+| [CRUD persistence after reload](docs/events-evidence/crud-persistence.png) | The edited synthetic event is still cancelled after reload. The test independently checked the API and deleted the event. |
+| [Passing test output](docs/events-evidence/passing-tests.png) | Selected output from the full backend suite, MySQL rehearsal, frontend checks, browser integration and lesson runners. |
