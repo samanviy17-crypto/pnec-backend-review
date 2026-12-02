@@ -112,12 +112,13 @@ class Event(db.Model):
             raise
 
     def to_dict(self):
+        start = self.date.isoformat()
         return {
             'id': self.id,
             'title': self.title,
             'description': self.description,
-            'date': self.date.isoformat(),
-            'start_datetime': self.date.isoformat(),
+            'date': start,
+            'start_datetime': start,
             'end_datetime': self.end_datetime.isoformat() if self.end_datetime else None,
             'timezone': PACIFIC.key,
             'location': self.location,
