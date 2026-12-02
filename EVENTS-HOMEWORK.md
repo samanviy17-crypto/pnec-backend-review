@@ -71,9 +71,9 @@ except (SQLAlchemyError, ValueError):
     raise
 ```
 
-The model contains these methods. [app/models/event.py](app/models/event.py)  
-The routes handle permissions and JSON responses. [app/routes/events.py](app/routes/events.py)  
-The service parses API payloads and supplies calendar date windows. [app/services/events_service.py](app/services/events_service.py)
+- The model contains these methods. [app/models/event.py](app/models/event.py)
+- The routes handle permissions and JSON responses. [app/routes/events.py](app/routes/events.py)
+- The service parses API payloads and supplies calendar date windows. [app/services/events_service.py](app/services/events_service.py)
 
 ## CRUD API
 
