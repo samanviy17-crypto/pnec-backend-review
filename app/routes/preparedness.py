@@ -1,6 +1,5 @@
 """Account preparedness and community tools, using the existing database/auth."""
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
@@ -9,7 +8,7 @@ from app import db
 from app.models.operations import (VolunteerTask, TaskSignup, ResidentCheckIn,
     SupplyDrive, SupplyPledge, HazardReport, WeeklyTip)
 from app.models.user import User
-from app.models.event import Event
+from app.models.event import Event, PACIFIC
 from app.services import preparedness_service as service
 from app.utils.auth_decorators import requires_auth, requires_min_role
 
@@ -285,7 +284,7 @@ def hazard_update(report_id):
 @preparedness_bp.get('/preparedness/weekly')
 def weekly():
     from app.services.risk_service import get_risk_assessment, RiskDataUnavailable
-    today = datetime.now(ZoneInfo('America/Los_Angeles')).date()
+    today = datetime.now(PACIFIC).date()
     week = today - timedelta(days=today.weekday())
     risk = None
     try:
@@ -311,7 +310,7 @@ def weekly():
         title = {'fire': 'Wildfire preparedness this week', 'flood': 'Flood preparedness this week', 'heat': 'Heat preparedness this week'}[threat]
         text = 'Review the ' + {'fire': 'wildfire', 'flood': 'flood', 'heat': 'extreme heat'}[threat] + ' preparedness resources and local official alerts. Review your household plan and neighborhood resources.'
     # Existing event forms store local wall-clock dates without a timezone.
-    now = datetime.now(ZoneInfo('America/Los_Angeles')).replace(tzinfo=None)
+    now = datetime.now(PACIFIC).replace(tzinfo=None)
     events = Event.all_by(status='scheduled', start=now, end=now + timedelta(days=7))
     return jsonify({'week_start': week.isoformat(), 'threat': threat,
         'risk_available': risk is not None, 'risk_is_stale': risk.get('is_stale', False) if risk else None,

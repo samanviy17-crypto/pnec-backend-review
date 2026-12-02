@@ -13,12 +13,10 @@ def event_changes(data):
     for name in ('title', 'description', 'location', 'image_url', 'category', 'status'):
         if name in data:
             value = data[name]
+            # Explicit null must not trigger the model's creation defaults.
+            if name in ('category', 'status') and value is None:
+                raise ValueError(f'Invalid event {name}')
             changes[name] = value.strip() if isinstance(value, str) else value
-
-    if 'category' in changes and changes['category'] not in Event.CATEGORIES:
-        raise ValueError('Invalid event category')
-    if 'status' in changes and changes['status'] not in Event.STATUSES:
-        raise ValueError('Invalid event status')
 
     # Older API clients send date, including date-only values.
     if 'start_datetime' in data or 'date' in data:
@@ -39,7 +37,7 @@ def parse_datetime(value, field):
         raise ValueError(f'{field} must be an ISO 8601 date or datetime') from exc
 
 
-def get_upcoming_events(limit=20, category=None, status=None):
+def get_upcoming_events(*, limit, category=None, status=None):
     now = datetime.now(PACIFIC).replace(tzinfo=None)
     return [event.to_dict() for event in Event.all_by(
         category=category, status=status, start=now, limit=limit)]

@@ -40,6 +40,7 @@ def test_crud_status_and_filters(admin_client):
 
     assert admin_client.patch(path, json={'title': 'Changed', 'end_datetime': '2090-01-01'}).status_code == 400
     assert admin_client.patch(path, json={'status': 'invented'}).status_code == 400
+    assert admin_client.patch(path, json={'title': 'Changed', 'status': 'invented'}).status_code == 400
     with pytest.raises(ValueError):
         Event.find(event_id).update_status('invented')
     db.session.remove()
@@ -80,7 +81,7 @@ def test_event_writes_require_admin(client, role, expected):
 
 def test_bad_payloads_and_legacy_date(admin_client):
     for data in ([], {}, {**EVENT, 'title': '  '}, {**EVENT, 'category': None},
-                 {**EVENT, 'location': []}, {**EVENT, 'status': []}):
+                 {**EVENT, 'location': []}, {**EVENT, 'status': []}, {**EVENT, 'status': None}):
         assert admin_client.post('/api/events', json=data).status_code == 400
     assert Event.all_by() == []
     for query in ('month=13', 'year=0', 'month=abc', 'category=invalid', 'status=invalid'):
