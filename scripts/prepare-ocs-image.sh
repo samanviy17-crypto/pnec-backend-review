@@ -64,7 +64,7 @@ from urllib.request import urlopen
 def check(_):
     for route, expected in (
         ("health", {"status": "ok", "port": 8630}),
-        ("ready", {"status": "ready", "schema_revision": "0002_announcements"}),
+        ("ready", {"status": "ready", "schema_revision": "0003_events_calendar"}),
     ):
         with urlopen(f"http://127.0.0.1:8630/api/{route}", timeout=5) as response:
             body = json.load(response)

@@ -3,7 +3,7 @@ import click
 from flask import jsonify
 from sqlalchemy import text
 
-REVISION = '0002_announcements'
+REVISION = '0003_events_calendar'
 
 
 def register_release_commands(app):
@@ -30,6 +30,7 @@ def register_release_commands(app):
                 return jsonify({'status': 'not_ready'}), 503
             # Reject an incorrectly stamped database missing the new release table.
             db.session.execute(text('SELECT id FROM announcements LIMIT 0'))
+            db.session.execute(text('SELECT end_datetime, category, status, updated_at FROM events LIMIT 0'))
         except Exception:
             db.session.rollback()
             return jsonify({'status': 'not_ready'}), 503
