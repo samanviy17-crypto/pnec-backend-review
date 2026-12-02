@@ -1,4 +1,5 @@
 PNEC versioned additive baseline: 0001_pnec_release (28 release tables).
+Current head: 0002_events_calendar (adds fields to the existing events table).
 
 PROPOSED FOR MAINTAINER/OPERATOR REVIEW. Run only on disposable databases until
 schema inspection, backup/restore rehearsal and operator approval are complete.

@@ -312,7 +312,7 @@ def weekly():
         text = 'Review the ' + {'fire': 'wildfire', 'flood': 'flood', 'heat': 'extreme heat'}[threat] + ' preparedness resources and local official alerts. Review your household plan and neighborhood resources.'
     # Existing event forms store local wall-clock dates without a timezone.
     now = datetime.now(ZoneInfo('America/Los_Angeles')).replace(tzinfo=None)
-    events = Event.query.filter(Event.date >= now, Event.date < now + timedelta(days=7)).order_by(Event.date).all()
+    events = Event.all_by(status='scheduled', start=now, end=now + timedelta(days=7))
     return jsonify({'week_start': week.isoformat(), 'threat': threat,
         'risk_available': risk is not None, 'risk_is_stale': risk.get('is_stale', False) if risk else None,
         'risk_updated_at': risk.get('updated_at') if risk else None,
