@@ -183,3 +183,79 @@ def test_uploaded_file_and_database_survive_worker_restart(isolated):
     with restarted.app_context():
         db.session.remove()
         db.engine.dispose()
+
+
+def test_operator_admin_provisioning_and_narrow_rollback(isolated, monkeypatch):
+    from sqlalchemy.exc import SQLAlchemyError
+    from app import admin_provisioning
+    from app.admin_provisioning import PROVISIONED, ROLLED_BACK
+    from app.models.security_event import SecurityEvent
+    from app.services.auth_service import create_user
+
+    upgrade(directory=MIGRATIONS)
+    existing_admin, _ = create_user('existing@example.test', 'test-only-previous-password', 'Existing')
+    existing_admin.role = 'admin'
+    db.session.commit()
+    existing_id = existing_admin.id
+    db.session.execute(text("INSERT INTO neighborhoods (name, number, zone) VALUES ('Preserved', 99, 'A')"))
+    db.session.commit()
+    original = db.session.execute(text('SELECT * FROM users WHERE id=:id'), {'id': existing_id}).one()
+    neighborhoods = db.session.execute(text('SELECT * FROM neighborhoods')).all()
+    db.session.rollback()
+
+    runner = isolated.test_cli_runner()
+    args = ['provision-admin', '--email', 'NEW@example.test', '--display-name', 'New Admin',
+            '--change-ref', 'example-change-01']
+    password = 'N6p%Wr9_Uh!Dy3nkG2'
+    answer = f'y\n{password}\n{password}\n'
+    assert runner.invoke(args=args, input='n\n').exit_code != 0
+    weak = 'y\nweak\nweak\n'
+    result = runner.invoke(args=args, input=weak)
+    assert result.exit_code != 0 and 'generated' in result.output
+
+    def fail_audit(*args):
+        raise SQLAlchemyError('private database diagnostics')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(admin_provisioning, 'record', fail_audit)
+        result = runner.invoke(args=args, input=answer)
+    assert result.exit_code != 0 and 'Database operation failed' in result.output
+    assert 'private database diagnostics' not in result.output
+    assert User.query.count() == 1
+    db.session.rollback()
+
+    result = runner.invoke(args=args, input=answer)
+    assert result.exit_code == 0, result.output
+    assert password not in result.output
+    assert 'new@example.test' not in result.output.lower()
+    result = runner.invoke(args=args, input=answer)
+    assert result.exit_code != 0 and 'already exists' in result.output
+    assert password not in result.output
+
+    client = isolated.test_client()
+    response = client.post('/api/auth/login', json={'email': 'new@example.test', 'password': password})
+    assert response.status_code == 200
+    user = response.get_json()['user']
+    assert user['role'] == 'admin'
+    assert client.get('/api/admin/users').status_code == 200
+    assert User.query.count() == 2
+    provision = SecurityEvent.query.filter_by(kind=PROVISIONED).one()
+    assert provision.detail == 'example-change-01'
+    assert provision.actor_id is None
+    assert provision.to_dict()['extra'] == {'target_user_id': user['id']}
+    db.session.rollback()
+
+    rollback = ['rollback-admin-provision', '--change-ref', 'example-change-01', '--user-id']
+    result = runner.invoke(args=rollback + [str(existing_id)], input='y\n')
+    assert result.exit_code != 0 and 'No matching' in result.output
+    result = runner.invoke(args=rollback + [str(user['id'])], input='y\n')
+    assert result.exit_code == 0, result.output
+    assert client.get('/api/auth/me').get_json()['user']['role'] == 'resident'
+    assert client.get('/api/admin/users').status_code == 403
+    db.session.rollback()
+    result = runner.invoke(args=rollback + [str(user['id'])], input='y\n')
+    assert result.exit_code != 0 and 'already rolled back' in result.output
+    assert SecurityEvent.query.filter_by(kind=ROLLED_BACK).count() == 1
+    assert db.session.execute(text('SELECT * FROM users WHERE id=:id'), {'id': existing_id}).one() == original
+    assert db.session.execute(text('SELECT * FROM neighborhoods')).all() == neighborhoods
+    assert isolated.test_client().get('/api/ready').status_code == 200

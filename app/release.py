@@ -7,6 +7,9 @@ REVISION = '0003_events_calendar'
 
 
 def register_release_commands(app):
+    from app.admin_provisioning import register_admin_commands
+    register_admin_commands(app, REVISION)
+
     @app.cli.command('release-seed')
     @click.option('--approved', is_flag=True, required=True, help='Confirm operator approval and exclusive execution.')
     def release_seed(approved):
