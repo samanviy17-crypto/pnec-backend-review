@@ -3,7 +3,7 @@ import click
 from flask import jsonify
 from sqlalchemy import text
 
-REVISION = '0001_pnec_release'
+REVISION = '0002_events_calendar'
 
 
 def register_release_commands(app):

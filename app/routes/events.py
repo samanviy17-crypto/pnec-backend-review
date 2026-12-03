@@ -1,98 +1,114 @@
-# app/routes/events.py
-# Responsibility: Events API endpoints — list, calendar view, create.
+"""Public Events reads and administrator-only writes."""
 
 from datetime import datetime
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user
+from sqlalchemy.exc import SQLAlchemyError
 
+from app import db
+from app.models.event import Event, PACIFIC
 from app.services import events_service
-from app.utils.errors import error_response
 from app.utils.auth_decorators import requires_role
+from app.utils.errors import error_response
 
 events_bp = Blueprint('events', __name__)
 
 
-@events_bp.route('/events', methods=['GET'])
+def event_filters():
+    filters = {name: request.args.get(name) for name in ('category', 'status')}
+    for name, choices in (('category', Event.CATEGORIES), ('status', Event.STATUSES)):
+        if filters[name] is not None and filters[name] not in choices:
+            raise ValueError(f'Invalid event {name}')
+    return filters
+
+
+def validation_error(error):
+    return error_response('VALIDATION_FAILED', 400, {'detail': str(error)})
+
+
+def database_error():
+    db.session.rollback()
+    current_app.logger.exception('Events database operation failed')
+    return error_response('SERVER_ERROR', 500)
+
+
+@events_bp.get('/events')
 def get_events():
-    """Return upcoming events, sorted by date ascending."""
-    events = events_service.get_upcoming_events(limit=50)
-    return jsonify({'events': events}), 200
-
-
-@events_bp.route('/events/calendar', methods=['GET'])
-def get_calendar_events():
-    """Return events for a specific month. Params: ?month=&year="""
     try:
-        year  = int(request.args.get('year',  datetime.utcnow().year))
-        month = int(request.args.get('month', datetime.utcnow().month))
-    except (ValueError, TypeError):
-        return error_response('VALIDATION_FAILED', 400, {'detail': 'year and month must be integers'})
+        events = events_service.get_upcoming_events(limit=50, **event_filters())
+    except ValueError as error:
+        return validation_error(error)
+    except SQLAlchemyError:
+        return database_error()
+    return jsonify({'events': events})
 
-    events = events_service.get_events_for_month(year, month)
-    return jsonify({'events': events, 'year': year, 'month': month}), 200
+
+@events_bp.get('/events/calendar')
+def get_calendar_events():
+    now = datetime.now(PACIFIC)
+    try:
+        year = int(request.args.get('year', now.year))
+        month = int(request.args.get('month', now.month))
+        events = events_service.get_events_for_month(year, month, **event_filters())
+    except ValueError as error:
+        return validation_error(error)
+    except SQLAlchemyError:
+        return database_error()
+    return jsonify({'events': events, 'year': year, 'month': month})
 
 
-@events_bp.route('/events', methods=['POST'])
-@requires_role('coordinator', 'staff', 'admin')
+@events_bp.get('/events/<int:event_id>')
+def get_event(event_id):
+    try:
+        event = Event.find(event_id)
+    except SQLAlchemyError:
+        return database_error()
+    if event is None:
+        return error_response('NOT_FOUND', 404)
+    return jsonify({'event': event.to_dict()})
+
+
+@events_bp.post('/events')
+@requires_role('admin')
 def create_event():
-    """Create a new PNEC event. Coordinator+ only."""
-    data = request.get_json(silent=True) or {}
-
-    result, err = events_service.create_event(
-        title=data.get('title', ''),
-        description=data.get('description', ''),
-        date_str=data.get('date', ''),
-        location=data.get('location', ''),
-        image_url=data.get('image_url'),
-        created_by=current_user.id,
-    )
-    if err:
-        return error_response(err, 400)
-    return jsonify({'message': 'Event created.', 'event': result}), 201
+    try:
+        changes = events_service.event_changes(request.get_json(silent=True))
+        event = Event(created_by=current_user.id, **changes).create()
+    except ValueError as error:
+        return validation_error(error)
+    except SQLAlchemyError:
+        return database_error()
+    return jsonify({'message': 'Event created.', 'event': event.to_dict()}), 201
 
 
-@events_bp.route('/events/<int:event_id>', methods=['PATCH'])
-@requires_role('coordinator', 'staff', 'admin')
+@events_bp.patch('/events/<int:event_id>')
+@requires_role('admin')
 def update_event(event_id):
-    """Update an existing event. Coordinator+ only."""
-    from app.models.event import Event
-    from app import db
-    from datetime import datetime as dt
-
-    event = Event.query.get(event_id)
-    if not event:
-        return error_response('NOT_FOUND', 404)
-
-    data = request.get_json(silent=True) or {}
-    if 'title' in data:
-        event.title = (data['title'] or '').strip() or event.title
-    if 'description' in data:
-        event.description = data['description']
-    if 'location' in data:
-        event.location = data['location']
-    if 'image_url' in data:
-        event.image_url = data['image_url']
-    if 'date' in data:
-        try:
-            event.date = dt.fromisoformat(data['date'].replace('Z', '+00:00')).replace(tzinfo=None)
-        except (ValueError, AttributeError):
-            return error_response('VALIDATION_FAILED', 400, {'detail': 'date must be ISO 8601'})
-
-    db.session.commit()
-    return jsonify({'message': 'Event updated.', 'event': event.to_dict()}), 200
+    try:
+        event = Event.find(event_id)
+        if event is None:
+            return error_response('NOT_FOUND', 404)
+        changes = events_service.event_changes(request.get_json(silent=True))
+        if changes.keys() == {'status'}:
+            event.update_status(changes['status'])
+        else:
+            event.update(changes)
+    except ValueError as error:
+        return validation_error(error)
+    except SQLAlchemyError:
+        return database_error()
+    return jsonify({'message': 'Event updated.', 'event': event.to_dict()})
 
 
-@events_bp.route('/events/<int:event_id>', methods=['DELETE'])
-@requires_role('coordinator', 'staff', 'admin')
+@events_bp.delete('/events/<int:event_id>')
+@requires_role('admin')
 def delete_event(event_id):
-    """Delete an event. Coordinator+ only."""
-    from app.models.event import Event
-    from app import db
-
-    event = Event.query.get(event_id)
-    if not event:
-        return error_response('NOT_FOUND', 404)
-    db.session.delete(event)
-    db.session.commit()
-    return jsonify({'message': 'Event deleted.'}), 200
+    try:
+        event = Event.find(event_id)
+        if event is None:
+            return error_response('NOT_FOUND', 404)
+        event.delete()
+    except SQLAlchemyError:
+        return database_error()
+    return jsonify({'message': 'Event deleted.'})
