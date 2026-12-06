@@ -3,7 +3,7 @@ import click
 from flask import jsonify
 from sqlalchemy import text
 
-REVISION = '0004_merge_events_lineages'
+REVISION = '0005_saved_themes'
 
 
 def register_release_commands(app):
@@ -29,6 +29,7 @@ def register_release_commands(app):
             if revision != REVISION:
                 return jsonify({'status': 'not_ready'}), 503
             db.session.execute(text('SELECT id FROM announcements LIMIT 0'))
+            db.session.execute(text('SELECT user_id, id, name, colors FROM saved_themes LIMIT 0'))
             db.session.execute(text('SELECT end_datetime, category, status, updated_at FROM events LIMIT 0'))
         except Exception:
             db.session.rollback()
