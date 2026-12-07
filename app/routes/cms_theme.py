@@ -98,7 +98,7 @@ def get_theme_css():
     row = ThemeSettings.query.filter_by(state=state).first()
     tokens = row.get_tokens() if row else dict(DEFAULT_TOKENS)
     return Response(tokens_to_css(tokens), mimetype='text/css', headers={
-        'Cache-Control': 'public, max-age=60',
+        'Cache-Control': 'private, no-store' if state == STATE_DRAFT else 'public, max-age=60',
     })
 
 
