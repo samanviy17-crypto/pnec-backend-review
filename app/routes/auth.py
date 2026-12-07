@@ -299,6 +299,6 @@ def reset_password():
     if not isinstance(data, dict) or not isinstance(data.get('password'), str) or not 8 <= len(data['password']) <= 1024 or not isinstance(data.get('token'), str):
         return error_response('VALIDATION_FAILED', 400, {'detail': 'A reset link and a password of 8–1024 characters are required.'})
     if not reset_password_with_token(data['token'], data['password']):
-        return error_response('VALIDATION_FAILED', 400, {'detail': 'This reset link is invalid or expired. Request a new link.'})
+        return error_response('VALIDATION_FAILED', 400, {'code': 'RESET_LINK_INVALID', 'detail': 'This reset link is invalid or expired. Request a new link.'})
     logout_user()
     return jsonify({'message': 'Password updated. Sign in with your new password.'})

@@ -24,7 +24,7 @@ def event_filters():
 
 
 def validation_error(error):
-    return error_response('VALIDATION_FAILED', 400, {'detail': str(error)})
+    return error_response('VALIDATION_FAILED', 400, {'code': 'EVENT_INVALID', 'detail': str(error)})
 
 
 def database_error():

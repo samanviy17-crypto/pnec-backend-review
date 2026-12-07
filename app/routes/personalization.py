@@ -51,10 +51,10 @@ def list_themes():
 def save_theme(theme_id):
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or data.keys() != {'name', 'colors'}:
-        return jsonify(error='A theme name and five colors are required.'), 400
+        return jsonify(error='A theme name and five colors are required.', code='THEME_FIELDS_REQUIRED'), 400
     name = data['name'].strip() if isinstance(data['name'], str) else ''
     if not 1 <= len(name) <= 60 or not _readable_palette(data['colors']):
-        return jsonify(error='Use a readable palette and a name of up to 60 characters.'), 400
+        return jsonify(error='Use a readable palette and a name of up to 60 characters.', code='THEME_INVALID'), 400
     key = (current_user.id, str(theme_id))
     theme = db.session.get(SavedTheme, key)
     if theme is None:
@@ -66,7 +66,7 @@ def save_theme(theme_id):
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
-        return jsonify(error='The theme changed in another request. Refresh and retry.'), 409
+        return jsonify(error='The theme changed in another request. Refresh and retry.', code='THEME_CONFLICT'), 409
     return jsonify(theme.to_dict())
 
 

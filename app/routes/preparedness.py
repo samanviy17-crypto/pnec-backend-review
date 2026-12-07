@@ -18,7 +18,16 @@ preparedness_bp = Blueprint('preparedness', __name__)
 
 @preparedness_bp.errorhandler(HTTPException)
 def validation_error(error):
-    return jsonify({'message': error.description}), error.code
+    payload = {'message': error.description}
+    validation_codes = {
+        'preparedness.publish_tip': 'WEEKLY_TIP_INVALID',
+        'preparedness.edit_tip': 'WEEKLY_TIP_INVALID',
+        'preparedness.household': 'CHECKLIST_INVALID',
+        'preparedness.quiz_submit': 'QUIZ_INCOMPLETE',
+    }
+    if error.code == 400 and request.endpoint in validation_codes:
+        payload['code'] = validation_codes[request.endpoint]
+    return jsonify(payload), error.code
 
 
 def body():
