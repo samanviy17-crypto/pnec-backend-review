@@ -81,3 +81,22 @@ def test_upgrade_preserves_legacy_tip(monkeypatch, tmp_path):
         upgrade()
         assert db.session.execute(text('SELECT id,title,body,published FROM weekly_tips')).one() == (
             15, 'Original', 'Saved text', 1)
+
+
+def test_calendar_export_instants_cover_pacific_daylight_transitions(admin_client):
+    events = '/api/events'
+    rejected = admin_client.post(events, json={
+        'title': 'Nonexistent time', 'start_datetime': '2026-03-08T02:30:00',
+    })
+    assert rejected.status_code == 400
+    response = admin_client.post(events, json={
+        'title': 'Spring transition', 'start_datetime': '2026-03-08T01:45:00',
+        'end_datetime': '2026-03-08T03:15:00',
+    })
+    assert response.status_code == 201
+    assert response.json['event']['start_utc'] == '2026-03-08T09:45:00+00:00'
+    assert response.json['event']['end_utc'] == '2026-03-08T10:15:00+00:00'
+    repeated = admin_client.post(events, json={
+        'title': 'Earlier repeated time', 'start_datetime': '2026-11-01T01:30:00',
+    })
+    assert repeated.json['event']['start_utc'] == '2026-11-01T08:30:00+00:00'

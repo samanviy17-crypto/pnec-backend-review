@@ -37,6 +37,8 @@ def parse_datetime(value, field):
         parsed = datetime.fromisoformat(value)
         if parsed.tzinfo is not None:
             parsed = parsed.astimezone(PACIFIC).replace(tzinfo=None)
+        if Event.calendar_instant(parsed) is None:
+            raise ValueError('Nonexistent Pacific wall time')
         return parsed
     except (ValueError, TypeError, OverflowError) as exc:
         raise ValueError(f'{field} must be an ISO 8601 date or datetime') from exc

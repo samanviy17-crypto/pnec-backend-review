@@ -1,6 +1,6 @@
 """Community events and their database operations."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -112,6 +112,15 @@ class Event(db.Model):
             db.session.rollback()
             raise
 
+    @staticmethod
+    def calendar_instant(value):
+        # The earlier occurrence is the historical default for repeated Pacific hours.
+        aware = value.replace(tzinfo=PACIFIC)
+        instant = aware.astimezone(timezone.utc)
+        if instant.astimezone(PACIFIC).replace(tzinfo=None) != value:
+            return None
+        return instant.isoformat()
+
     def to_dict(self):
         start = self.date.isoformat()
         return {
@@ -122,6 +131,8 @@ class Event(db.Model):
             'start_datetime': start,
             'end_datetime': self.end_datetime.isoformat() if self.end_datetime else None,
             'timezone': PACIFIC.key,
+            'start_utc': self.calendar_instant(self.date),
+            'end_utc': self.calendar_instant(self.end_datetime) if self.end_datetime else None,
             'location': self.location,
             'image_url': self.image_url,
             'category': self.category,
