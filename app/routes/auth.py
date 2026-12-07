@@ -248,8 +248,8 @@ def update_profile():
     from app.services.auth_service import update_user_profile
     updated, err = update_user_profile(user, request.get_json(silent=True))
     if err:
-        return error_response(err['key'], 409 if err['key'] == 'DUPLICATE_EMAIL' else 400,
-                              {'detail': err['detail']})
+        status = {'DUPLICATE_EMAIL': 409, 'FORBIDDEN': 403}.get(err['key'], 400)
+        return error_response(err['key'], status, {'detail': err['detail']})
     return jsonify({'message': 'Profile updated.', 'user': updated.to_dict()}), 200
 
 

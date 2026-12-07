@@ -121,3 +121,7 @@ class WeeklyTip(db.Model):
     body = db.Column(db.String(3000), nullable=False)
     threat = db.Column(db.String(20), nullable=False, default='general')
     week_start = db.Column(db.Date, nullable=False)
+
+    published = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    translations = db.Column(db.JSON, nullable=True)
+    source_url = db.Column(db.String(500), nullable=True)

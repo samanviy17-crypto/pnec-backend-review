@@ -1,5 +1,6 @@
 """Account preparedness and community tools, using the existing database/auth."""
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from urllib.parse import urlsplit
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
@@ -296,8 +297,10 @@ def weekly():
         highest = max(('fire', 'flood', 'heat'), key=lambda k: risk.get(k + '_score', 0))
         if risk.get(highest + '_score', 0) >= 5:
             threat = highest
-    tips = WeeklyTip.query.filter(WeeklyTip.week_start <= week, WeeklyTip.week_start >= week - timedelta(days=6),
-        WeeklyTip.threat.in_(('general', threat))).order_by(WeeklyTip.id.desc()).all()
+    tips = WeeklyTip.query.filter_by(week_start=week, published=True).filter(
+        WeeklyTip.threat.in_(('general', threat))).order_by(
+        (WeeklyTip.threat == threat).desc(), WeeklyTip.id.desc()).all()
+    language = request.args.get('lang', 'en')
     # Weekly rotation links to existing preparedness content; no invented live alerts.
     rotating = [
         ('Review your kit', 'Check the kit checklist and replace expired supplies.'),
@@ -315,25 +318,90 @@ def weekly():
     return jsonify({'week_start': week.isoformat(), 'threat': threat,
         'risk_available': risk is not None, 'risk_is_stale': risk.get('is_stale', False) if risk else None,
         'risk_updated_at': risk.get('updated_at') if risk else None,
-        'tips': [{'title': t.title, 'body': t.body, 'threat': t.threat} for t in tips] or [{'title': title, 'body': text, 'threat': threat}],
+        'tips': [public_tip(tip, language) for tip in tips] or [{
+            'title': title, 'body': text, 'threat': threat, 'language': 'en',
+            'source_url': {
+                'fire': 'https://www.ready.gov/wildfires', 'flood': 'https://www.ready.gov/floods',
+                'heat': 'https://www.ready.gov/heat',
+            }.get(threat, 'https://www.ready.gov/plan' if 'kit' not in title else 'https://www.ready.gov/kit'),
+        }],
         'events': [e.to_dict() for e in events]})
 
 
-@preparedness_bp.post('/preparedness/weekly')
-@requires_min_role('staff')
-def publish_tip():
-    data = body()
-    if data.get('threat') not in ('general', 'fire', 'flood', 'heat'):
+def public_tip(tip, language):
+    translation = (tip.translations or {}).get(language)
+    return {
+        'title': translation['title'] if translation else tip.title,
+        'body': translation['body'] if translation else tip.body,
+        'language': language if translation else 'en',
+        'threat': tip.threat, 'source_url': tip.source_url,
+    }
+
+
+def editor_tip(tip):
+    return {'id': tip.id, **public_tip(tip, 'en'), 'week_start': tip.week_start.isoformat(),
+            'published': tip.published, 'translations': tip.translations or {}}
+
+
+def update_tip(tip, data):
+    threat = data.get('threat')
+    if threat not in ('general', 'fire', 'flood', 'heat'):
         raise BadRequest('Choose general, fire, flood, or heat.')
     try:
-        from datetime import date
         week = date.fromisoformat(data.get('week_start', ''))
         if week.weekday() != 0:
             raise ValueError()
     except (ValueError, TypeError):
         raise BadRequest('week_start must be the Monday date in YYYY-MM-DD format.')
-    tip = WeeklyTip(title=service.string(data, 'title', 200, True),
-        body=service.string(data, 'body', 3000, True), threat=data['threat'], week_start=week)
+    published = data.get('published', True)
+    if type(published) is not bool:
+        raise BadRequest('published must be a boolean.')
+    source = service.string(data, 'source_url', 500)
+    if source:
+        try:
+            url = urlsplit(source)
+            if url.scheme != 'https' or not url.hostname or url.username or url.password:
+                raise ValueError()
+        except ValueError:
+            raise BadRequest('Use an HTTPS source link.')
+    translations = data.get('translations', {})
+    if not isinstance(translations, dict) or translations.keys() - {'es', 'hi', 'ko', 'ar', 'zh'}:
+        raise BadRequest('Use a supported translation language.')
+    localized = {}
+    for lang, entry in translations.items():
+        if not isinstance(entry, dict):
+            raise BadRequest('Each translation needs a title and tip.')
+        localized[lang] = {'title': service.string(entry, 'title', 200, True),
+                           'body': service.string(entry, 'body', 3000, True)}
+    title = service.string(data, 'title', 200, True)
+    text = service.string(data, 'body', 3000, True)
+    tip.title, tip.body, tip.week_start, tip.threat = title, text, week, threat
+    tip.published, tip.source_url, tip.translations = published, source or None, localized
+
+
+@preparedness_bp.get('/preparedness/weekly/manage')
+@requires_min_role('staff')
+def list_tips():
+    return jsonify(tips=[editor_tip(row) for row in WeeklyTip.query.order_by(
+        WeeklyTip.week_start.desc(), WeeklyTip.id.desc())])
+
+
+@preparedness_bp.post('/preparedness/weekly')
+@requires_min_role('staff')
+def publish_tip():
+    tip = WeeklyTip()
+    update_tip(tip, body())
     db.session.add(tip)
     db.session.commit()
-    return jsonify({'id': tip.id}), 201
+    return jsonify(editor_tip(tip)), 201
+
+
+@preparedness_bp.patch('/preparedness/weekly/manage/<int:tip_id>')
+@requires_min_role('staff')
+def edit_tip(tip_id):
+    tip = db.get_or_404(WeeklyTip, tip_id)
+    current = editor_tip(tip)
+    current.update(body())
+    update_tip(tip, current)
+    db.session.commit()
+    return jsonify(editor_tip(tip))

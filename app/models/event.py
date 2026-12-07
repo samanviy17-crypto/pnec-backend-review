@@ -29,6 +29,7 @@ class Event(db.Model):
     image_url = db.Column(db.String(500))
     category = db.Column(db.String(32), nullable=False, default='community', server_default='community')
     status = db.Column(db.String(16), nullable=False, default='scheduled', server_default='scheduled')
+    featured = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -125,6 +126,7 @@ class Event(db.Model):
             'image_url': self.image_url,
             'category': self.category,
             'status': self.status,
+            'featured': self.featured,
             'created_by': self.created_by,
             'created_at': self.created_at.isoformat(),
             'updated_at': (self.updated_at or self.created_at).isoformat(),

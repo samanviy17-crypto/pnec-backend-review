@@ -460,6 +460,10 @@ def _register_blueprints(app):
     1. Import each blueprint module
     2. Register with url_prefix
     """
+    from app.routes.personalization import personalization_bp
+    app.register_blueprint(personalization_bp, url_prefix="/api")
+    from app.routes.announcement import announcements_bp
+    app.register_blueprint(announcements_bp, url_prefix="/api")
     from app.routes.preparedness import preparedness_bp
     app.register_blueprint(preparedness_bp, url_prefix="/api")
     from app.routes.auth import auth_bp

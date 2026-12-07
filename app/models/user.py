@@ -55,7 +55,7 @@ class User(UserMixin, db.Model):
         return self.role in ('coordinator', 'staff', 'admin')
 
     def can_manage_events(self):
-        return self.role in ('coordinator', 'staff', 'admin')
+        return self.role == 'admin'
 
     def can_access_staff_dashboard(self):
         return self.role in ('staff', 'admin')
