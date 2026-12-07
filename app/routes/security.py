@@ -13,7 +13,7 @@ from app import db
 from app.models.security_event import (
     SecurityEvent, prune_old_events,
     KIND_LOGIN_FAILURE, KIND_LOGIN_LOCKED, KIND_LOGIN_RATE_LIMIT,
-    KIND_LOGIN_SUCCESS, KIND_REGISTER, KIND_REGISTER_DUP,
+    KIND_LOGIN_SUCCESS, KIND_REGISTER,
     SEVERITY_ALERT, SEVERITY_CRITICAL, SEVERITY_WARNING,
 )
 from app.utils.errors import error_response

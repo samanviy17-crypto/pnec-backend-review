@@ -8,15 +8,10 @@ from sqlalchemy import desc, or_
 from app import db
 from app.models.volunteer_interest import (
     VolunteerInterest, VALID_STATUSES, VALID_ROLES,
-    STATUS_NEW, STATUS_CONTACTED, STATUS_ONBOARDING, STATUS_ACTIVE,
+    STATUS_NEW, STATUS_CONTACTED, STATUS_ACTIVE,
     STATUS_DECLINED, STATUS_ARCHIVED, ROLE_LABEL,
 )
 from app.utils.errors import error_response
-
-try:
-    from app.routes.auth import requires_role
-except Exception:
-    requires_role = None  # gracefully no-op if auth module missing
 
 volunteer_bp = Blueprint('volunteer', __name__)
 

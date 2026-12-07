@@ -5,7 +5,6 @@
 from werkzeug.security import generate_password_hash, check_password_hash
 from app import db
 from app.models.user import User, VALID_ROLES
-from app.utils.errors import ERROR_MESSAGES
 
 
 def create_user(email, password, display_name, neighborhood_id=None):

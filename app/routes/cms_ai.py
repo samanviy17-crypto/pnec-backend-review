@@ -9,7 +9,6 @@ import os
 
 import requests
 from flask import Blueprint, current_app, jsonify, request
-from flask_login import current_user
 
 from app.utils.errors import error_response
 from app.utils.auth_decorators import requires_role

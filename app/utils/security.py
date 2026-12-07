@@ -15,15 +15,10 @@
 # event helpers, and constant-time comparisons.
 
 import hmac
-import os
-import secrets
 import time
 from collections import defaultdict
-from datetime import datetime, timedelta
-from functools import wraps
-from urllib.parse import urlparse
 
-from flask import current_app, request, jsonify, g
+from flask import current_app, request
 
 
 # ─── Account lockout ───────────────────────────────────────────────────────
