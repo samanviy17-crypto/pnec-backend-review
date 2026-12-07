@@ -21,6 +21,10 @@ def test_announcement_and_staff_route_guards(app, client, role):
     assert client.get('/api/announcements/all').status_code == staff
     assert client.get('/api/admin/operations/data').status_code == staff
     assert client.get('/api/admin/users').status_code == staff
+    assert client.get('/api/cpt/stats').status_code == staff
+    assert client.get('/api/preparedness/weekly/manage').status_code == staff
+    assert client.get('/api/preferences/themes').status_code == (200 if role else 401)
+    assert client.get('/api/volunteer/interests').status_code == (200 if role == 'admin' else 401)
     response = client.post('/api/announcements', json={'message': 'Fixture', 'level': 'info'})
     assert response.status_code == admin_write
     assert len(client.get('/api/announcements').json['announcements']) == (admin_write == 201)
