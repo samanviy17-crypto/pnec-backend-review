@@ -8,6 +8,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from uuid import UUID
 
 from flask_migrate import upgrade
 from sqlalchemy import text
@@ -41,6 +42,8 @@ def migrate(path, revision='head', seed=False):
                 "INSERT INTO users (id,email,password_hash,display_name,role,is_active,created_at) VALUES (41,'fixture@example.test','fixture','Fixture','resident',1,'2026-01-01')",
                 "INSERT INTO events (id,title,date,created_at,updated_at,created_by) VALUES (42,'Fixture event','2026-12-20','2026-01-01','2026-01-02',41)",
                 "INSERT INTO media_posts (id,title,media_url,media_type,event_id,created_at) VALUES (43,'Fixture photo','/fixture','image',42,'2026-01-01')",
+                "INSERT INTO users (id,email,password_hash,display_name,role,is_active,created_at) VALUES (46,'staff-fixture@example.test','fixture','Staff fixture','staff',1,'2026-01-01')",
+                "INSERT INTO household_preparedness (user_id,items,household_size,meeting_point,evacuation_plan,quiz_answers,updated_at) VALUES (41,'{\"water\": true}',2,'Fixture park','','{}','2026-01-02')",
                 "INSERT INTO weekly_tips (id,title,body,threat,week_start) VALUES (44,'Fixture tip','Review your household plan.','general','2026-12-07')",
             ]
             if revision == '0003_events_calendar':
@@ -95,6 +98,45 @@ if sys.argv[2] == '0003_events_calendar':
     subprocess.run([sys.executable, '-c', code, str(path), revision], cwd=legacy, check=True)
 
 
+def verify_candidate_backup(app, current, snapshot_path):
+    from app.models.user import User
+
+    def client_for(application, user_id):
+        with application.app_context():
+            user = db.session.get(User, user_id)
+            identity = user.get_id()
+        client = application.test_client()
+        with client.session_transaction() as session:
+            session['_user_id'] = identity
+        return client
+
+    theme_id = str(UUID(int=41))
+    resident = client_for(app, 41)
+    staff = client_for(app, 46)
+    assert resident.get('/api/preparedness').json['items'] == {'water': True}
+    assert resident.get('/api/cpt/stats').status_code == 403
+    assert staff.get('/api/cpt/stats').status_code == 200
+    theme = {'name': 'Synthetic restored palette', 'colors': {
+        'primaryColor': '#175d39', 'secondaryColor': '#ecf8ef', 'bgColor': '#ffffff',
+        'textColor': '#15231b', 'accentColor': '#15472f',
+    }}
+    assert resident.put(f'/api/preferences/themes/{theme_id}', json=theme).status_code == 403
+    token = resident.get('/api/auth/csrf').json['csrf_token']
+    headers = {'X-CSRF-Token': token}
+    assert resident.put(f'/api/preferences/themes/{theme_id}', json=theme, headers=headers).status_code == 200
+    assert resident.patch('/api/preparedness', json={'items': {'water': False}}, headers=headers).status_code == 200
+    head, originals = snapshot(current)
+    backup(current, snapshot_path)
+    assert snapshot(snapshot_path, originals)[0] == head
+    restored = app_for(snapshot_path)
+    assert restored.test_client().get('/api/ready').status_code == 200
+    restored_resident = client_for(restored, 41)
+    assert restored_resident.get('/api/preparedness').json['items'] == {'water': False}
+    assert restored_resident.get('/api/preferences/themes').json['themes'][0]['id'] == theme_id
+    assert client_for(restored, 46).get('/api/preferences/themes').json['themes'] == []
+    assert client_for(restored, 46).get('/api/cpt/stats').json['saved_themes'] == 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path, required=True)
@@ -121,6 +163,7 @@ def main():
         assert app.test_client().get('/api/events/42').json['event']['featured'] is False
         with closing(sqlite3.connect(candidate)) as connection:
             assert connection.execute('SELECT published FROM weekly_tips WHERE id=44').fetchone() == (1,)
+        verify_candidate_backup(app, candidate, scratch / f'{revision}-candidate-restore.db')
         backup(origin, restored)
         assert snapshot(restored, originals)[0] == prior
         assert app_for(restored).test_client().get('/api/ready').status_code == 503
@@ -131,6 +174,7 @@ def main():
             'original_rows_preserved': sum(len(table['rows']) for table in originals.values()),
             'rollback': 'restored pre-upgrade backup and verified schema, rows, and foreign keys',
             'previous_application_verified': True,
+            'candidate_snapshot_verified': 'restored resident checklist, owned theme, staff metrics and scope',
         })
     print(json.dumps(result, indent=2))
     (args.output_dir / 'sqlite-rehearsal.json').write_text(json.dumps(result, indent=2) + '\n')
