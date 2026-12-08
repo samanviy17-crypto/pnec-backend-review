@@ -314,10 +314,10 @@ def diff_file():
 
     a = current.splitlines(keepends=True)
     b = proposed.splitlines(keepends=True)
-    udiff = ''.join(difflib.unified_diff(
-        a, b, fromfile=f'{path} (HEAD)', tofile=f'{path} (proposed)',
-        lineterm='',
-    ))
+    diff_lines = difflib.unified_diff(
+        a, b, fromfile=f'{path} (HEAD)', tofile=f'{path} (proposed)', lineterm=''
+    )
+    udiff = '\n'.join(line.removesuffix('\n') for line in diff_lines)
     added = sum(1 for line in udiff.split('\n')
                 if line.startswith('+') and not line.startswith('+++'))
     removed = sum(1 for line in udiff.split('\n')

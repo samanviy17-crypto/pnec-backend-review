@@ -15,7 +15,7 @@ from app.utils.auth_decorators import ROLE_HIERARCHY
 
 ADMIN_ONLY = {'admin.admin_accounts_page', 'admin.admin_operations_page',
               'volunteer.list_interests', 'volunteer.update_interest', 'push.send_push'}
-USER_ONLY = {'auth.me', 'auth.update_profile', 'auth.mark_me_inactive', 'push.subscribe'}
+USER_ONLY = {'auth.me', 'auth.update_profile', 'push.subscribe'}
 CONDITIONAL_ADMIN = {'blog.list_posts': '?all=1', 'cms_theme.get_theme': '?state=draft',
                      'cms_theme.get_theme_css': '?state=draft', 'cms_v2.get_page': '?state=draft'}
 
@@ -31,6 +31,8 @@ def policy(rule, app):
         return ('admin',)
     if rule.endpoint in ADMIN_ONLY or rule.endpoint.startswith('admin_publish.'):
         return ('admin',)
+    if rule.endpoint == 'auth.mark_me_inactive':
+        return tuple(role for role in VALID_ROLES if role != 'admin')
     if rule.endpoint in USER_ONLY:
         return VALID_ROLES
     handler = inspect.unwrap(app.view_functions[rule.endpoint])

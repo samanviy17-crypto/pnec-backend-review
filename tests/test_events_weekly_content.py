@@ -1,3 +1,4 @@
+import pytest
 from datetime import datetime, timedelta
 from uuid import uuid4
 
@@ -40,9 +41,10 @@ def test_home_promotion_filters_and_orders(client, admin_client):
     assert [event['title'] for event in client.get('/api/events?promotion=1').json['events']] == ['First', 'Featured']
 
 
-def test_tip_staff_draft_schedule_translation_and_edit(app, client, monkeypatch):
+@pytest.mark.parametrize('publisher_role', ('staff', 'admin'))
+def test_tip_staff_draft_schedule_translation_and_edit(app, client, monkeypatch, publisher_role):
     monkeypatch.setattr('app.services.risk_service.get_risk_assessment', lambda: None)
-    staff, resident = account(app, 'staff'), account(app, 'resident')
+    staff, resident = account(app, publisher_role), account(app, 'resident')
     manage = '/api/preparedness/weekly/manage'
     feed = '/api/preparedness/weekly'
     today = datetime.now(PACIFIC).date()
