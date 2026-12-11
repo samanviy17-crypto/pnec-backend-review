@@ -7,6 +7,8 @@ import time
 from flask import Blueprint, request, jsonify
 from flask_login import current_user
 
+from app import db
+from app.models.faq import FaqFeedback, FaqItem
 from app.services import faq_service
 from app.utils.errors import error_response
 from app.utils.auth_decorators import requires_role
@@ -32,6 +34,28 @@ def _q_rate_limited():
     bucket.append(now)
     _qbuckets[ip] = bucket
     return False
+
+
+@faq_bp.get('/faq')
+@requires_role('admin')
+def list_admin_faqs():
+    items = FaqItem.query.order_by(FaqItem.category_id, FaqItem.id)
+    return jsonify(faqs=[item.to_dict() for item in items])
+
+
+@faq_bp.delete('/faq/<int:item_id>')
+@requires_role('admin')
+def delete_faq(item_id):
+    # Match the feedback writer's parent-row lock order before removing votes.
+    found = FaqItem.query.filter_by(id=item_id).update(
+        {'helpful_count': FaqItem.helpful_count}, synchronize_session=False)
+    if not found:
+        db.session.rollback()
+        return error_response('NOT_FOUND', 404, {'code': 'FAQ_ENTRY_NOT_FOUND'})
+    FaqFeedback.query.filter_by(item_id=item_id).delete()
+    FaqItem.query.filter_by(id=item_id).delete()
+    db.session.commit()
+    return '', 204
 
 
 @faq_bp.route('/faq/categories', methods=['GET'])
@@ -65,8 +89,6 @@ def mark_helpful(item_id):
     """Store yes/no feedback without treating a negative vote as helpful."""
     import secrets
     from flask import session
-    from app import db
-    from app.models.faq import FaqItem, FaqFeedback
     from sqlalchemy.exc import IntegrityError
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or type(data.get('helpful')) is not bool:
@@ -192,8 +214,6 @@ def answer_question(question_id):
 @faq_bp.get('/faq/feedback')
 @requires_role('staff', 'admin')
 def feedback_summary():
-    from app import db
-    from app.models.faq import FaqItem, FaqFeedback
     rows = db.session.query(FaqItem, db.func.count(FaqFeedback.item_id),
         db.func.sum(db.case((FaqFeedback.helpful.is_(False), 1), else_=0))).join(
         FaqFeedback, FaqFeedback.item_id == FaqItem.id).group_by(FaqItem.id).all()
