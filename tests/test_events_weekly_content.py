@@ -68,6 +68,14 @@ def test_tip_staff_draft_schedule_translation_and_edit(app, client, monkeypatch,
     assert staff.patch(path, json={'body':'Updated contacts'}).status_code == 200
     assert staff.get(manage).json['tips'][0]['body'] == 'Updated contacts'
     assert staff.patch(path, json={'source_url':'javascript:alert(1)'}).status_code == 400
+    # Withdrawal removes the tip from this week's public feed while retaining the editorial record.
+    assert staff.patch(path, json={'published': False}).status_code == 200
+    withdrawn = next(tip for tip in staff.get(manage).json['tips'] if tip['id'] == row.json['id'])
+    assert withdrawn['published'] is False
+    assert withdrawn['body'] == 'Updated contacts'
+    assert withdrawn['translations'] == data['translations']
+    assert all(tip['title'] != 'Fixture' for tip in client.get(feed).json['tips'])
+
 
 
 def test_upgrade_preserves_legacy_tip(monkeypatch, tmp_path):
