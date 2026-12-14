@@ -11,6 +11,7 @@ from app.models.volunteer_interest import (
     STATUS_NEW, STATUS_CONTACTED, STATUS_ACTIVE,
     STATUS_DECLINED, STATUS_ARCHIVED, ROLE_LABEL,
 )
+from app.utils.auth_helpers import is_current_admin
 from app.utils.errors import error_response
 
 volunteer_bp = Blueprint('volunteer', __name__)
@@ -98,16 +99,9 @@ def submit_interest():
 
 # ─── Admin: list, detail, update ───────────────────────────────────
 
-def _require_admin():
-    """Require an active database-backed administrator identity."""
-    from app.utils.auth_helpers import current_auth_user
-    user = current_auth_user()
-    return bool(user and user.role == 'admin')
-
-
 @volunteer_bp.route('/volunteer/interests', methods=['GET'])
 def list_interests():
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
 
     status = (request.args.get('status') or '').strip() or None
@@ -144,7 +138,7 @@ def list_interests():
 
 @volunteer_bp.route('/volunteer/interests/<int:vid>', methods=['PATCH'])
 def update_interest(vid):
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
 
     vi = VolunteerInterest.query.get(vid)

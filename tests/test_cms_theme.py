@@ -1,7 +1,6 @@
 # tests/test_cms_theme.py
 # Coverage for the theme tokens API.
 
-import pytest
 from app.models.user import User
 
 

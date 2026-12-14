@@ -5,7 +5,7 @@
 from flask import Flask, jsonify, render_template_string, request
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
-from flask_login import LoginManager, current_user
+from flask_login import LoginManager
 from flask_cors import CORS
 from sqlalchemy import inspect, text
 

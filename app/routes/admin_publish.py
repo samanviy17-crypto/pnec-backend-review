@@ -15,6 +15,7 @@ import os
 from flask import Blueprint, jsonify, request, current_app
 
 from app.services import github_publish_service as gh
+from app.utils.auth_helpers import is_current_admin
 from app.utils.errors import error_response
 
 admin_publish_bp = Blueprint('admin_publish', __name__)
@@ -34,22 +35,13 @@ def _as_str(v, default=''):
     return v.strip() if isinstance(v, str) else default
 
 
-# ─── Auth ─────────────────────────────────────────────────────────
-
-def _require_admin():
-    """Require an active database-backed administrator identity."""
-    from app.utils.auth_helpers import current_auth_user
-    user = current_auth_user()
-    return bool(user and user.role == 'admin')
-
-
 # ─── Health check ─────────────────────────────────────────────────
 
 @admin_publish_bp.route('/admin/publish/health', methods=['GET'])
 def health():
     """Returns the editor's connection state so admins can verify
     everything is wired before they try to edit + publish."""
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
 
     out = {
@@ -105,7 +97,7 @@ def health():
 
 @admin_publish_bp.route('/admin/publish/file', methods=['GET'])
 def get_file():
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
     path = (request.args.get('path') or '').strip()
     if not path or '..' in path or path.startswith('/'):
@@ -128,7 +120,7 @@ def list_pages():
     promote them to the main menu with one click. Caller can pass
     ?dir=pages or any sub-path; we still block traversal.
     """
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
     dir_arg = (request.args.get('dir') or 'pages').strip()
     if '..' in dir_arg or dir_arg.startswith('/'):
@@ -155,7 +147,7 @@ def upload_binary():
     Size cap: 5 MB. Path must live under images/ (the editor's
     page list doesn't surface other binary targets).
     """
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
 
     data = request.get_json(silent=True) or {}
@@ -202,7 +194,7 @@ def upload_binary():
 
 @admin_publish_bp.route('/admin/publish/file', methods=['POST'])
 def publish_one_file():
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
 
     data = request.get_json(silent=True) or {}
@@ -244,7 +236,7 @@ def publish_one_file():
 
 @admin_publish_bp.route('/admin/publish/files', methods=['POST'])
 def publish_many_files():
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
 
     data = request.get_json(silent=True) or {}
@@ -293,7 +285,7 @@ def diff_file():
     configured branch and the proposed new content. Returns:
       { ok, path, current_sha, diff (unified), lines_added, lines_removed }
     """
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
 
     data = request.get_json(silent=True) or {}
@@ -337,7 +329,7 @@ def diff_file():
 @admin_publish_bp.route('/admin/publish/history', methods=['GET'])
 def file_history():
     """Recent commits touching the given file."""
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
     path = (request.args.get('path') or '').strip()
     if not path:
@@ -355,7 +347,7 @@ def file_at():
     the editor's 'preview before rollback' feature — admin clicks
     a commit in the history list, sees what the file looked like
     then, decides whether to restore."""
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
     path = (request.args.get('path') or '').strip()
     ref  = (request.args.get('ref')  or '').strip()
@@ -380,7 +372,7 @@ def rollback_file():
 
     Body: { path, sha, message? }
     """
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
     data = request.get_json(silent=True) or {}
     path = (data.get('path') or '').strip()
@@ -405,7 +397,7 @@ def rollback_file():
 
 @admin_publish_bp.route('/admin/publish/status', methods=['GET'])
 def workflow_status():
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
     runs = gh.workflow_runs(per_page=int(request.args.get('per_page', 5)))
     items = []
@@ -442,7 +434,7 @@ def ai_section():
 
     Returns: { html, model, usage }
     """
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
 
     data = request.get_json(silent=True) or {}
@@ -657,7 +649,7 @@ _TARGET_AI_PROFILES = {
 }
 
 
-def _build_steps(target_label, target_url):
+def _build_steps(target_label):
     """Step-by-step instructions shown beside the engineered prompt.
 
     Worded generically (no target-name repetition) so the same steps
@@ -791,7 +783,7 @@ def ai_prompt_engineer():
         usage:           <Groq token accounting>,
       }
     """
-    if not _require_admin():
+    if not is_current_admin():
         return error_response('UNAUTHORIZED', 401)
 
     data = request.get_json(silent=True) or {}
@@ -1008,7 +1000,7 @@ def ai_prompt_engineer():
             'summary_preview':          summary_preview,
             'summary_preview_truncated': summary_preview_truncated,
             'placeholder_handled':      placeholder_handling,
-            'steps':                    _build_steps(profile['label'], profile['url']),
+            'steps':                    _build_steps(profile['label']),
             'model':                    body.get('model') or model,
             'usage':                    body.get('usage') or {},
         }), 200

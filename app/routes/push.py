@@ -116,7 +116,7 @@ def send_push():
 
 def _send_push_notifications(subscriptions, title, body, url='/'):
     try:
-        from pywebpush import webpush, WebPushException
+        from pywebpush import webpush
     except ImportError:
         current_app.logger.warning('pywebpush not installed — push notifications disabled.')
         return 0

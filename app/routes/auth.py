@@ -5,7 +5,7 @@
 import re
 import time
 from flask import Blueprint, request, jsonify
-from flask_login import login_user, logout_user, current_user, login_required
+from flask_login import login_user, logout_user
 
 from app.services.auth_service import create_user, authenticate_user
 from app.models.neighborhood import Neighborhood
@@ -240,7 +240,6 @@ def update_profile():
     Accepted fields: display_name, email, bio, avatar_url, phone, neighborhood_id
     Supports both session cookie and Bearer token auth.
     """
-    from app import db
     user = current_auth_user()
     if not user:
         return jsonify({'error': 'UNAUTHORIZED', 'message': 'Login required.'}), 401

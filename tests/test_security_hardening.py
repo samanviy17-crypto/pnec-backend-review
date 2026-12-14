@@ -1,6 +1,4 @@
 """Production security contract; synthetic credentials and disposable state only."""
-import io
-import json
 import multiprocessing
 import os
 import secrets
@@ -10,7 +8,7 @@ import pytest
 from flask import Flask
 
 from app import db
-from app.config import Config, configure_production, get_config
+from app.config import configure_production, get_config
 from app.models.user import User
 from app.utils import shared_limits
 

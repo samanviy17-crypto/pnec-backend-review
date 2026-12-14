@@ -93,7 +93,6 @@ def summary():
 
     # Currently-locked accounts from the configured shared/development store
     locked = []
-    now_ts = datetime.utcnow().timestamp()
     for email in currently_locked_emails():
         locked_state, seconds = is_account_locked(email)
         if locked_state:
@@ -122,7 +121,6 @@ def summary():
 @requires_role('admin')
 def lockouts():
     """Detailed lockout state — emails currently locked + their countdown."""
-    now_ts = datetime.utcnow().timestamp()
     rows = []
     for email in currently_locked_emails():
         locked_state, seconds = is_account_locked(email)

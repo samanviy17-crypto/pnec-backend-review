@@ -225,7 +225,7 @@ def drive_close(drive_id):
 @preparedness_bp.route('/supply-drives/<int:drive_id>/pledges', methods=['GET', 'POST'])
 @requires_auth
 def pledges(drive_id):
-    drive = db.get_or_404(SupplyDrive, drive_id)
+    db.get_or_404(SupplyDrive, drive_id)
     if request.method == 'POST':
         quantity = service.integer(body(), 'quantity')
         # Serialize against closing the drive while pledging.
