@@ -167,7 +167,9 @@ def configure_production(config):
         port = parsed.port
     except ValueError:
         raise RuntimeError('Production FRONTEND_URL is invalid.') from None
+    production_origin = 'https://powaynec.opencodingsociety.com'
     approved_frontends = {
+        production_origin,
         'https://pnec-review.invalid',
         'https://samanviy17-crypto.github.io/pnec-frontend-review',
     }
@@ -175,6 +177,9 @@ def configure_production(config):
             or parsed.username or parsed.password or port not in (None, 443)
             or parsed.query or parsed.fragment):
         raise RuntimeError('Production FRONTEND_URL must be the approved HTTPS PNEC root origin.')
+    if (frontend.rstrip('/') == production_origin
+            and os.environ.get('PNEC_REVIEW_EPHEMERAL', '').lower() == 'true'):
+        raise RuntimeError('The production frontend cannot use an ephemeral review backend.')
     config['FRONTEND_URL'] = frontend.rstrip('/')
     config['APPROVED_ORIGINS'] = [f'{parsed.scheme}://{parsed.netloc}']
     if parsed.hostname == 'samanviy17-crypto.github.io':

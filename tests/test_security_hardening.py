@@ -195,8 +195,21 @@ def test_forwarded_headers_cannot_evade_shared_limit(app, tmp_path):
     assert client.post('/api/auth/login', json={}, headers={'X-Forwarded-For': '198.51.100.1'}).status_code == 429
 
 
-def test_real_production_factory_cookies_cors_and_persistence(production_environment, monkeypatch, tmp_path):
+SITE_ORIGIN = 'https://powaynec.opencodingsociety.com'
+
+
+def test_production_site_refuses_ephemeral_review(production_environment, monkeypatch):
+    monkeypatch.setenv('FRONTEND_URL', SITE_ORIGIN)
+    monkeypatch.setenv('PNEC_REVIEW_EPHEMERAL', 'true')
+    with pytest.raises(RuntimeError, match='ephemeral'):
+        configure_production({})
+
+
+@pytest.mark.parametrize('origin', ['https://pnec-review.invalid', SITE_ORIGIN])
+def test_real_production_factory_cookies_cors_and_persistence(production_environment, monkeypatch, tmp_path, origin):
     from app import create_app
+    monkeypatch.setenv('FRONTEND_URL', origin)
+    monkeypatch.delenv('PNEC_REVIEW_EPHEMERAL', raising=False)
     monkeypatch.setenv('FLASK_ENV', 'production')
     monkeypatch.setenv('DATABASE_URL', 'sqlite:///' + str(tmp_path / 'persistent.db'))
     monkeypatch.setenv('SECURITY_STATE_PATH', str(tmp_path / 'limits.json'))
@@ -209,15 +222,24 @@ def test_real_production_factory_cookies_cors_and_persistence(production_environ
     assert application.config['RATE_LIMIT_STORAGE'] == 'file'
     assert application.config['SESSION_COOKIE_SAMESITE'] == 'Lax'
     client = application.test_client()
+    for path in ['/api/health', '/api/ready']:
+        result = client.get(path, headers={'Origin': origin})
+        assert result.status_code == 200
+        assert result.headers.getlist('Access-Control-Allow-Origin') == [origin]
+        assert result.headers.getlist('Access-Control-Allow-Credentials') == ['true']
+        assert result.json.get('review') is not True
+    assert result.json['schema_revision'] == '0006_events_weekly_content'
+    other = SITE_ORIGIN if origin != SITE_ORIGIN else 'https://pnec-review.invalid'
+    assert 'Access-Control-Allow-Origin' not in client.get('/api/health', headers={'Origin': other}).headers
     response = client.post('/api/auth/register', base_url='https://api.pnec-review.invalid',
-        headers={'Origin': 'https://pnec-review.invalid'}, json={
+        headers={'Origin': origin}, json={
             'email': 'production-mode@example.test', 'password': 'synthetic-password-2026', 'display_name': 'Synthetic'})
     assert response.status_code == 201
     token = response.json['token']
     cookies = response.headers.getlist('Set-Cookie')
     assert cookies and all('Secure' in cookie and 'HttpOnly' in cookie and 'SameSite=Lax' in cookie for cookie in cookies)
-    allowed = client.options('/api/auth/profile', headers={'Origin': 'https://pnec-review.invalid', 'Access-Control-Request-Method': 'PATCH'})
-    assert allowed.headers['Access-Control-Allow-Origin'] == 'https://pnec-review.invalid'
+    allowed = client.options('/api/auth/profile', headers={'Origin': origin, 'Access-Control-Request-Method': 'PATCH'})
+    assert allowed.headers['Access-Control-Allow-Origin'] == origin
     denied = client.options('/api/auth/profile', headers={'Origin': 'http://localhost:4600', 'Access-Control-Request-Method': 'PATCH'})
     assert 'Access-Control-Allow-Origin' not in denied.headers
     assert client.post('/api/auth/logout', headers={'Origin': 'http://localhost:4600'}).status_code == 403
