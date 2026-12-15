@@ -66,24 +66,6 @@ def search_faq(query_text):
     return results
 
 
-def increment_helpful(item_id):
-    """
-    Purpose: Increment the helpful_count for a FAQ item by 1.
-    @param {int} item_id - The FAQ item to mark as helpful
-    @returns {bool} True on success, False if item not found
-    Algorithm:
-    1. Fetch item by id
-    2. Increment helpful_count
-    3. Commit and return success flag
-    """
-    item = FaqItem.query.get(item_id)
-    if not item:
-        return False
-    item.helpful_count += 1
-    db.session.commit()
-    return True
-
-
 def submit_question(display_name, email, question_text, user_id=None):
     """
     Purpose: Save a user-submitted question for staff review.

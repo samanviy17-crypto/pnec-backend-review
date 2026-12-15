@@ -76,22 +76,45 @@ def quiz_submit():
     return jsonify(service.assessment(answers))
 
 
+def task_list(tasks):
+    if not tasks:
+        return []
+    signed_up = set()
+    rosters = {}
+    if current_user.is_authenticated:
+        task_ids = [task.id for task in tasks]
+        signed_up = {row.task_id for row in db.session.query(TaskSignup.task_id).filter(
+            TaskSignup.user_id == current_user.id, TaskSignup.task_id.in_(task_ids))}
+        # Restrict personal data before querying it, including for coordinators.
+        for task in tasks:
+            if current_user.role in ('staff', 'admin') or (
+                    current_user.role == 'coordinator' and current_user.neighborhood_id == task.neighborhood_id):
+                rosters[task.id] = []
+        if rosters:
+            rows = db.session.query(TaskSignup.task_id, User.display_name, User.email).join(
+                User, TaskSignup.user_id == User.id).filter(TaskSignup.task_id.in_(list(rosters)))
+            for task_id, name, email in rows:
+                rosters[task_id].append({'name': name, 'email': email})
+
+    result = []
+    for task in tasks:
+        item = {'id': task.id, 'title': task.title, 'description': task.description,
+                'neighborhood_id': task.neighborhood_id, 'starts_at': task.starts_at.isoformat() + 'Z',
+                'capacity': task.capacity, 'claimed_count': task.claimed_count,
+                'closed': task.closed, 'signed_up': task.id in signed_up}
+        if task.id in rosters:
+            item['volunteers'] = rosters[task.id]
+        result.append(item)
+    return result
+
+
 def task_dict(task):
-    mine = current_user.is_authenticated and db.session.get(TaskSignup, (task.id, current_user.id)) is not None
-    item = {'id': task.id, 'title': task.title, 'description': task.description,
-            'neighborhood_id': task.neighborhood_id, 'starts_at': task.starts_at.isoformat() + 'Z',
-            'capacity': task.capacity, 'claimed_count': task.claimed_count,
-            'closed': task.closed, 'signed_up': bool(mine)}
-    if current_user.is_authenticated and current_user.role in ('coordinator', 'staff', 'admin'):
-        if current_user.role != 'coordinator' or current_user.neighborhood_id == task.neighborhood_id:
-            item['volunteers'] = [{'name': u.display_name, 'email': u.email} for u in
-                User.query.join(TaskSignup, TaskSignup.user_id == User.id).filter(TaskSignup.task_id == task.id).all()]
-    return item
+    return task_list([task])[0]
 
 
 @preparedness_bp.get('/volunteer/tasks')
 def tasks():
-    return jsonify({'tasks': [task_dict(t) for t in VolunteerTask.query.order_by(VolunteerTask.starts_at).all()]})
+    return jsonify({'tasks': task_list(VolunteerTask.query.order_by(VolunteerTask.starts_at).all())})
 
 
 @preparedness_bp.post('/volunteer/tasks')
@@ -126,13 +149,12 @@ def task_close(task_id):
 @requires_auth
 def task_signup(task_id):
     db.get_or_404(VolunteerTask, task_id)
-    existing = db.session.get(TaskSignup, (task_id, current_user.id))
     if request.method == 'DELETE':
         removed = TaskSignup.query.filter_by(task_id=task_id, user_id=current_user.id).delete()
         if removed:
             VolunteerTask.query.filter_by(id=task_id).update({'claimed_count': VolunteerTask.claimed_count - 1})
         db.session.commit()
-    elif not existing:
+    elif db.session.get(TaskSignup, (task_id, current_user.id)) is None:
         # Atomic capacity reservation prevents oversubscribing the final slot.
         reserved = VolunteerTask.query.filter(VolunteerTask.id == task_id,
             VolunteerTask.closed.is_(False), VolunteerTask.starts_at > datetime.utcnow(),
@@ -150,9 +172,12 @@ def task_signup(task_id):
     return jsonify(task_dict(db.session.get(VolunteerTask, task_id)))
 
 
-def checkin_dict(row):
-    user = db.session.get(User, row.user_id)
-    return {'user_id': row.user_id, 'name': user.display_name, 'neighborhood_id': row.neighborhood_id,
+def with_names(query, model):
+    return query.join(User, User.id == model.user_id).add_columns(User.display_name)
+
+
+def checkin_dict(row, name):
+    return {'user_id': row.user_id, 'name': name, 'neighborhood_id': row.neighborhood_id,
             'status': row.status, 'note': row.note, 'updated_at': row.updated_at.isoformat() + 'Z'}
 
 
@@ -160,8 +185,9 @@ def checkin_dict(row):
 @requires_auth
 def check_ins():
     if request.method == 'GET':
-        rows = service.scoped(ResidentCheckIn.query, ResidentCheckIn, current_user).order_by(ResidentCheckIn.updated_at.desc()).all()
-        return jsonify({'check_ins': [checkin_dict(row) for row in rows]})
+        query = service.scoped(ResidentCheckIn.query, ResidentCheckIn, current_user)
+        rows = with_names(query, ResidentCheckIn).order_by(ResidentCheckIn.updated_at.desc())
+        return jsonify({'check_ins': [checkin_dict(row, name) for row, name in rows]})
     row = db.session.get(ResidentCheckIn, current_user.id)
     if request.method == 'DELETE':
         if row:
@@ -182,11 +208,13 @@ def check_ins():
     row.updated_at = datetime.utcnow()
     db.session.add(row)
     db.session.commit()
-    return jsonify(checkin_dict(row))
+    return jsonify(checkin_dict(row, current_user.display_name))
 
 
-def drive_dict(drive):
-    pledged = db.session.query(db.func.coalesce(db.func.sum(SupplyPledge.quantity), 0)).filter_by(drive_id=drive.id, fulfilled=False).scalar()
+def drive_dict(drive, pledged=None):
+    if pledged is None:
+        pledged = db.session.query(db.func.sum(SupplyPledge.quantity)).filter_by(
+            drive_id=drive.id, fulfilled=False).scalar() or 0
     return {'id': drive.id, 'title': drive.title, 'description': drive.description,
             'unit': drive.unit, 'goal': drive.goal, 'received': drive.received,
             'pledged': pledged, 'closed': drive.closed,
@@ -195,7 +223,11 @@ def drive_dict(drive):
 
 @preparedness_bp.get('/supply-drives')
 def drives():
-    return jsonify({'drives': [drive_dict(d) for d in SupplyDrive.query.order_by(SupplyDrive.id.desc()).all()]})
+    totals = db.session.query(SupplyPledge.drive_id, db.func.sum(SupplyPledge.quantity).label('quantity')).filter_by(
+        fulfilled=False).group_by(SupplyPledge.drive_id).subquery()
+    rows = SupplyDrive.query.outerjoin(totals, SupplyDrive.id == totals.c.drive_id).add_columns(
+        totals.c.quantity).order_by(SupplyDrive.id.desc())
+    return jsonify({'drives': [drive_dict(drive, total or 0) for drive, total in rows]})
 
 
 @preparedness_bp.post('/supply-drives')
@@ -241,7 +273,7 @@ def pledges(drive_id):
     if current_user.role not in ('staff', 'admin'):
         query = query.filter_by(user_id=current_user.id)
     return jsonify({'pledges': [{'id': p.id, 'quantity': p.quantity, 'fulfilled': p.fulfilled,
-        'name': db.session.get(User, p.user_id).display_name} for p in query.all()]})
+        'name': name} for p, name in with_names(query, SupplyPledge)]})
 
 
 @preparedness_bp.patch('/supply-pledges/<int:pledge_id>/receive')
@@ -255,8 +287,10 @@ def receive_pledge(pledge_id):
     return jsonify(drive_dict(db.session.get(SupplyDrive, pledge.drive_id)))
 
 
-def hazard_dict(row):
-    return {'id': row.id, 'name': db.session.get(User, row.user_id).display_name,
+def hazard_dict(row, name=None):
+    if name is None:
+        name = db.session.get(User, row.user_id).display_name
+    return {'id': row.id, 'name': name,
         'neighborhood_id': row.neighborhood_id, 'category': row.category, 'location': row.location,
         'description': row.description, 'status': row.status, 'created_at': row.created_at.isoformat() + 'Z'}
 
@@ -266,7 +300,8 @@ def hazard_dict(row):
 def hazards():
     if request.method == 'GET':
         query = service.scoped(HazardReport.query, HazardReport, current_user)
-        return jsonify({'hazards': [hazard_dict(h) for h in query.order_by(HazardReport.created_at.desc()).all()]})
+        rows = with_names(query, HazardReport).order_by(HazardReport.created_at.desc())
+        return jsonify({'hazards': [hazard_dict(row, name) for row, name in rows]})
     data = body()
     if data.get('category') not in ('tree', 'route', 'hydrant', 'other'):
         raise BadRequest('Choose a hazard category.')

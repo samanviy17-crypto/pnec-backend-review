@@ -45,24 +45,6 @@ class User(UserMixin, db.Model):
     media_posts     = db.relationship('MediaPost',    back_populates='uploader',  lazy='dynamic')
     events_created  = db.relationship('Event',        back_populates='creator',   lazy='dynamic')
 
-    # ── Role helpers ──────────────────────────────────────────────────────────
-
-    def has_role(self, *roles):
-        """Return True if the user's role is in the given list."""
-        return self.role in roles
-
-    def can_upload_media(self):
-        return self.role in ('coordinator', 'staff', 'admin')
-
-    def can_manage_events(self):
-        return self.role == 'admin'
-
-    def can_access_staff_dashboard(self):
-        return self.role in ('staff', 'admin')
-
-    def can_assign_roles(self):
-        return self.role == 'admin'
-
     def to_dict(self):
         """Return a safe JSON-serializable representation of the user."""
         return {
