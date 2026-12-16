@@ -162,7 +162,7 @@ def main():
         assert app.test_client().get('/api/ready').json['schema_revision'] == REVISION
         assert app.test_client().get('/api/events/42').json['event']['featured'] is False
         with closing(sqlite3.connect(candidate)) as connection:
-            assert connection.execute('SELECT published FROM weekly_tips WHERE id=44').fetchone() == (1,)
+            assert connection.execute('SELECT published FROM weekly_tips WHERE id=44').fetchone() == (0,)
         verify_candidate_backup(app, candidate, scratch / f'{revision}-candidate-restore.db')
         backup(origin, restored)
         assert snapshot(restored, originals)[0] == prior

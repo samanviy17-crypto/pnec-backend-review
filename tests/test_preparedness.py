@@ -199,7 +199,7 @@ def test_weekly_threat_content_events_and_offline(app,accounts,monkeypatch):
     from app.models.event import Event
     monkeypatch.setattr(risk_service,'get_risk_assessment',lambda: {'fire_score':1,'heat_score':3,'flood_score':8,'is_stale':False})
     today = datetime.now(ZoneInfo('America/Los_Angeles')).date(); week = today-timedelta(days=today.weekday())
-    data = {'title':'Flood prep','body':'Review flood resources.','week_start':week.isoformat(),'threat':'flood'}
+    data = {'title':'Flood prep','body':'Review flood resources.','week_start':week.isoformat(),'threat':'flood','published':True}
     assert call(app,accounts,'POST','/preparedness/weekly',data=data).status_code == 403
     assert call(app,accounts,'POST','/preparedness/weekly','staff',data).status_code == 201
     db.session.add(Event(title='CERT class',date=datetime.utcnow()+timedelta(days=2),location='Center')); db.session.commit()
@@ -210,7 +210,7 @@ def test_weekly_threat_content_events_and_offline(app,accounts,monkeypatch):
     monkeypatch.setattr(risk_service,'get_risk_assessment',offline)
     response = app.test_client().get('/api/preparedness/weekly').json
     assert not response['risk_available'] and response['threat'] == 'general'
-    assert response['tips'][0]['threat'] == 'general'
+    assert response['tips'] == []
 
 
 @pytest.mark.parametrize('method,path', [('GET','/preparedness'),('PATCH','/preparedness'),

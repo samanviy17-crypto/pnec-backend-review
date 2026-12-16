@@ -12,7 +12,8 @@ def upgrade():
     for table, columns in (
         ('events', [sa.Column('featured', sa.Boolean(), nullable=False, server_default=sa.false())]),
         ('weekly_tips', [
-            sa.Column('published', sa.Boolean(), nullable=False, server_default=sa.true()),
+            # Existing rows have no verified publication decision.
+            sa.Column('published', sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column('translations', sa.JSON(), nullable=True),
             sa.Column('source_url', sa.String(500), nullable=True),
         ]),

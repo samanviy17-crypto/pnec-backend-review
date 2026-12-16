@@ -55,13 +55,18 @@ def test_tip_staff_draft_schedule_translation_and_edit(app, client, monkeypatch,
     assert client.get(manage).status_code == 401
     assert resident.get(manage).status_code == 403
     assert resident.post(feed, json=data).status_code == 403
+    # An omitted flag leaves the new tip and its translations private.
+    data.pop('published')
     row = staff.post(feed, json=data)
+    assert row.json['published'] is False
+    for language in ('en','es','hi','ko','ar','zh'):
+        assert client.get(feed + '?lang=' + language).json['tips'] == []
     assert row.status_code == 201
     path = manage + '/' + str(row.json['id'])
-    assert client.get(feed).json['tips'][0]['title'] != 'Fixture'
+    assert client.get(feed).json['tips'] == []
     assert resident.patch(path, json={'published': True}).status_code == 403
     assert staff.patch(path, json={'published':True, 'week_start':(monday + timedelta(days=7)).isoformat()}).status_code == 200
-    assert client.get(feed).json['tips'][0]['title'] != 'Fixture'
+    assert client.get(feed).json['tips'] == []
     assert staff.patch(path, json={'week_start':monday.isoformat()}).status_code == 200
     assert client.get(feed + '?lang=ar').json['tips'][0]['language'] == 'ar'
     assert client.get(feed + '?lang=ko').json['tips'][0]['title'] == 'Fixture'
@@ -90,7 +95,7 @@ def test_upgrade_preserves_legacy_tip(monkeypatch, tmp_path):
         db.session.commit()
         upgrade()
         assert db.session.execute(text('SELECT id,title,body,published FROM weekly_tips')).one() == (
-            15, 'Original', 'Saved text', 1)
+            15, 'Original', 'Saved text', 0)
 
 
 def test_calendar_export_instants_cover_pacific_daylight_transitions(admin_client):

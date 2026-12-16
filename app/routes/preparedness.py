@@ -345,30 +345,13 @@ def weekly():
         WeeklyTip.threat.in_(('general', threat))).order_by(
         (WeeklyTip.threat == threat).desc(), WeeklyTip.id.desc()).all()
     language = request.args.get('lang', 'en')
-    # Weekly rotation links to existing preparedness content; no invented live alerts.
-    rotating = [
-        ('Review your kit', 'Check the kit checklist and replace expired supplies.'),
-        ('Review your household plan', 'Confirm your meeting point and review neighborhood evacuation information.'),
-        ('Connect with your neighbors', 'Check upcoming training events and available volunteer shifts.'),
-        ('Review your contacts', 'Update your printed household emergency contacts.'),
-    ]
-    title, text = rotating[week.toordinal() // 7 % len(rotating)]
-    if threat != 'general':
-        title = {'fire': 'Wildfire preparedness this week', 'flood': 'Flood preparedness this week', 'heat': 'Heat preparedness this week'}[threat]
-        text = 'Review the ' + {'fire': 'wildfire', 'flood': 'flood', 'heat': 'extreme heat'}[threat] + ' preparedness resources and local official alerts. Review your household plan and neighborhood resources.'
     # Existing event forms store local wall-clock dates without a timezone.
     now = datetime.now(PACIFIC).replace(tzinfo=None)
     events = Event.all_by(status='scheduled', start=now, end=now + timedelta(days=7))
     return jsonify({'week_start': week.isoformat(), 'threat': threat,
         'risk_available': risk is not None, 'risk_is_stale': risk.get('is_stale', False) if risk else None,
         'risk_updated_at': risk.get('updated_at') if risk else None,
-        'tips': [public_tip(tip, language) for tip in tips] or [{
-            'title': title, 'body': text, 'threat': threat, 'language': 'en',
-            'source_url': {
-                'fire': 'https://www.ready.gov/wildfires', 'flood': 'https://www.ready.gov/floods',
-                'heat': 'https://www.ready.gov/heat',
-            }.get(threat, 'https://www.ready.gov/plan' if 'kit' not in title else 'https://www.ready.gov/kit'),
-        }],
+        'tips': [public_tip(tip, language) for tip in tips],
         'events': [e.to_dict() for e in events]})
 
 
@@ -397,7 +380,7 @@ def update_tip(tip, data):
             raise ValueError()
     except (ValueError, TypeError):
         raise BadRequest('week_start must be the Monday date in YYYY-MM-DD format.')
-    published = data.get('published', True)
+    published = data.get('published', False)
     if type(published) is not bool:
         raise BadRequest('published must be a boolean.')
     source = service.string(data, 'source_url', 500)
