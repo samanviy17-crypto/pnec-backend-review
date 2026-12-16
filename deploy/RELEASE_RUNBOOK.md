@@ -1,13 +1,20 @@
-# Migration and rollback review — NOT a deployment procedure
+# OCS production handoff · candidate only
 
-Production is not authorized. Preserve the reviewed 0001_pnec_release additive
-baseline: 28 application tables and Alembic revision state. Application workers do
-not initialize production schema. Rehearse schema adoption and a single approved
-seed job on a sanitized clone; unknown schema drift must stop for review.
-SQLite synthetic coverage is not proof of MySQL compatibility. Back up database
-and uploads consistently and rehearse restoration to a new target before any
-production operation. Never drop schema, overwrite live resident data or blindly
-stamp a revision. Destructive downgrade is deliberately refused. Validate a prior
-secure application image against the additive schema; if incompatible, stop and
-obtain a recovery-point/restore plan. No production Compose/nginx/Docker files,
-remote-access helpers or credentials are included in this snapshot.
+This tree packages the PNEC API for the documented OCS Docker Compose service. Render and scripts/start-review.sh are for disposable review only. Never use them to start production. No push, migration or deployment is authorized by this document.
+
+## Operator preflight
+
+1. Confirm the live host, architecture, Compose project, current image digest and source, nginx upstream, persistent mounts and service owner. Confirm no automatic update will run on branch changes. Keep the current image and exact Pages rollback artifact available. Do not start a second project on the same port.
+2. Match the existing private configuration. Compose requires PNEC_COMPOSE_PROJECT, PNEC_IMAGE, PNEC_ENV_FILE and PNEC_DATA_DIR. Use a private, absolute env file outside the checkout and a verified persistent data directory mounted at /var/lib/pnec. Ensure UID 10001 can write the existing upload, security-state and SQLite directories. Keep existing keys and configuration in the operator vault. Verify the production origin, no ephemeral review flag, production database engine, storage, network and backups before any change.
+3. Build from the approved commit for the host architecture and record the image digest. Check Compose configuration without printing interpolated values. The image runs two Gunicorn workers on 8630 behind the existing loopback proxy. Startup checks database readiness before serving. It never migrates or seeds. Make sure the deployment workflow retains this entrypoint.
+4. Freeze writers, uploads and jobs for a consistent backup. Retain database, files, security state, configuration references, recovery point, exact frontend and image together. Check independent protected copies. Rehearse restoration on an isolated target with external effects disabled. Verify credentials privately, all original columns and relationships, settings, file references and content. Use the SQLite snapshot utility only for SQLite. For MySQL use the owner's consistent backup and point-in-time recovery process. Obtain database and rollback owner acceptance of the rehearsal, recovery time and write reconciliation.
+
+## Upgrade boundary
+
+Rehearse the exact procedure on a clone. The only expected live start here is 0003_events_calendar. Require a single target head 0006_events_weekly_content. Alembic converges the review and production Events lineages at 0004, adds saved themes at 0005 and event promotion and tip publishing fields at 0006. Review null event updated_at values before upgrade because the sibling migration may backfill them. Existing tips default to published. Obtain editorial clearance or exclude affected content before serving it. Do not change old migrations or use seed, stamp, destructive downgrade or development initialization.
+
+After explicit change authorization, quiesce writes, refresh the backup and confirm the target again. With the verified candidate image and private operator environment, run one-off Compose jobs using the service pnec-api, no dependencies and the Python entrypoint. Check Flask main:app db current and db heads first. Run db upgrade 0006_events_weekly_content once, then db current. Stop on drift or partial DDL. Compare protected preflight data before any login or write. Start the verified image, require /api/health and /api/ready on the exact revision, origin-specific credentialed CORS and the profile PATCH preflight. Use approved Pages production CI and the integrated frontend revision. Keep writes gated until authorized smoke checks pass.
+
+## Recovery boundary
+
+Before writes resume, recover a matched prior database, uploads, security state, backend image and Pages build to clean targets. The prior 0003 API does not accept 0006. After writes resume, first quiesce and preserve a second complete snapshot and transaction history. Prefer a forward fix on the current schema. Never switch to an old snapshot over newer writes. Account for new accounts, role and profile changes, deletions, checklist edits, themes, event and media changes, tips, uploads and security revocations. Rehearse reconciliation in isolation, retain unsupported fields and resolve conflicts with owners. Require verified totals and relationships, no lost accepted writes and explicit database and release-owner approval before reopening. Stay in maintenance if reconciliation cannot be proven.

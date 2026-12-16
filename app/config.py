@@ -131,6 +131,8 @@ class ProductionConfig(Config):
     SESSION_COOKIE_SECURE = True
     SESSION_COOKIE_SAMESITE = 'Lax'
     REMEMBER_COOKIE_SECURE = True
+    REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SAMESITE = 'Lax'
     RATE_LIMIT_STORAGE = 'file'
     AUTO_INITIALIZE_DATABASE = False
 
@@ -152,6 +154,7 @@ def get_config():
 
 def configure_production(config):
     """Validate deployment inputs before opening databases. Never log values."""
+    config['FLASK_PORT'] = int(os.environ.get('FLASK_PORT', '8425'))
     secret = os.environ.get('SECRET_KEY', '')
     lowered = secret.lower()
     if (not 32 <= len(secret) <= 512 or len(set(secret)) < 12 or

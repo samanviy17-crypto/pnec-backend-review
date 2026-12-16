@@ -68,7 +68,7 @@ def create_app(initialize_database=None):
         app,
         supports_credentials=True,
         origins=app.config['APPROVED_ORIGINS'],
-        methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        methods=['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         allow_headers=[
             'Authorization', 'Origin', 'X-Origin', 'X-Requested-With',
             'Content-Type', 'Accept', 'X-CSRF-Token',
