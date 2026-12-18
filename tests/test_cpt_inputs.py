@@ -5,12 +5,15 @@ from pathlib import Path
 
 from app import db
 from tests.test_events import EVENT
-from tests.test_preparedness import accounts, call, task_data
+from tests.test_preparedness import accounts, task_data
 
 
 def test_cpt_inputs(app, accounts, admin_client):
+    tokens = {name: user.auth_token for name, user in accounts.items()}
+
     def request(method, path, data=None, who="resident"):
-        response = call(app, accounts, method, path, who, data)
+        response = app.test_client().open("/api" + path, method=method, json=data,
+            headers={"Authorization": "Bearer " + tokens[who]})
         assert response.status_code in (200, 201)
         return response.get_json()
 
