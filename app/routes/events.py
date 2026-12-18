@@ -24,7 +24,7 @@ def event_filters():
 
 
 def validation_error(error):
-    return error_response('VALIDATION_FAILED', 400, {'detail': str(error)})
+    return error_response('VALIDATION_FAILED', 400, {'code': 'EVENT_INVALID', 'detail': str(error)})
 
 
 def database_error():
@@ -36,7 +36,7 @@ def database_error():
 @events_bp.get('/events')
 def get_events():
     try:
-        events = events_service.get_upcoming_events(limit=50, **event_filters())
+        events = events_service.get_upcoming_events(limit=50, promotion=request.args.get('promotion') == '1', **event_filters())
     except ValueError as error:
         return validation_error(error)
     except SQLAlchemyError:

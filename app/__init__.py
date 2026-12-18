@@ -5,7 +5,7 @@
 from flask import Flask, jsonify, render_template_string, request
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
-from flask_login import LoginManager, current_user
+from flask_login import LoginManager
 from flask_cors import CORS
 from sqlalchemy import inspect, text
 
@@ -68,7 +68,7 @@ def create_app(initialize_database=None):
         app,
         supports_credentials=True,
         origins=app.config['APPROVED_ORIGINS'],
-        methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        methods=['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
         allow_headers=[
             'Authorization', 'Origin', 'X-Origin', 'X-Requested-With',
             'Content-Type', 'Accept', 'X-CSRF-Token',
@@ -460,6 +460,10 @@ def _register_blueprints(app):
     1. Import each blueprint module
     2. Register with url_prefix
     """
+    from app.routes.personalization import personalization_bp
+    app.register_blueprint(personalization_bp, url_prefix="/api")
+    from app.routes.announcement import announcements_bp
+    app.register_blueprint(announcements_bp, url_prefix="/api")
     from app.routes.preparedness import preparedness_bp
     app.register_blueprint(preparedness_bp, url_prefix="/api")
     from app.routes.auth import auth_bp

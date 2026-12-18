@@ -4,6 +4,8 @@
 from flask import Blueprint, request, jsonify, current_app, send_from_directory
 from flask_login import current_user
 
+from app import db
+from app.models.media import MediaPost
 from app.services import media_service
 from app.utils.errors import error_response
 from app.utils.auth_decorators import requires_role
@@ -51,6 +53,18 @@ def upload_media():
         return error_response(err, 400)
 
     return jsonify({'message': 'Upload successful.', 'post': post}), 201
+
+
+@media_bp.delete('/media/<int:post_id>')
+@requires_role('admin')
+def delete_media(post_id):
+    # A media URL may be shared by gallery entries or other authored content.
+    # Remove the gallery record without interpreting the URL as a file path.
+    deleted = MediaPost.query.filter_by(id=post_id).delete()
+    if not deleted:
+        return error_response('NOT_FOUND', 404, {'code': 'MEDIA_POST_NOT_FOUND'})
+    db.session.commit()
+    return '', 204
 
 
 def serve_upload(filename):

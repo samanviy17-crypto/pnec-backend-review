@@ -10,11 +10,6 @@
 # We switched the chatbot to Groq once real resident traffic started
 # hitting Gemini's rate limits.
 #
-# The route file is still named app/routes/gemini.py and the URL is
-# still /api/gemini. The deployed frontend hits that URL in 4 places
-# (assets/js/api/gemini.js, poway-page-enhancements.js, etc.) so
-# renaming the endpoint would need a coordinated FE/BE change.
-
 import requests
 from flask import current_app
 

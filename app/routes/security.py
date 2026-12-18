@@ -13,7 +13,7 @@ from app import db
 from app.models.security_event import (
     SecurityEvent, prune_old_events,
     KIND_LOGIN_FAILURE, KIND_LOGIN_LOCKED, KIND_LOGIN_RATE_LIMIT,
-    KIND_LOGIN_SUCCESS, KIND_REGISTER, KIND_REGISTER_DUP,
+    KIND_LOGIN_SUCCESS, KIND_REGISTER,
     SEVERITY_ALERT, SEVERITY_CRITICAL, SEVERITY_WARNING,
 )
 from app.utils.errors import error_response
@@ -93,7 +93,6 @@ def summary():
 
     # Currently-locked accounts from the configured shared/development store
     locked = []
-    now_ts = datetime.utcnow().timestamp()
     for email in currently_locked_emails():
         locked_state, seconds = is_account_locked(email)
         if locked_state:
@@ -122,7 +121,6 @@ def summary():
 @requires_role('admin')
 def lockouts():
     """Detailed lockout state — emails currently locked + their countdown."""
-    now_ts = datetime.utcnow().timestamp()
     rows = []
     for email in currently_locked_emails():
         locked_state, seconds = is_account_locked(email)

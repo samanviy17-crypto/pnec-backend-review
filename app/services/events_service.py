@@ -18,6 +18,11 @@ def event_changes(data):
                 raise ValueError(f'Invalid event {name}')
             changes[name] = value.strip() if isinstance(value, str) else value
 
+    if 'featured' in data:
+        if type(data['featured']) is not bool:
+            raise ValueError('featured must be a boolean')
+        changes['featured'] = data['featured']
+
     # Older API clients send date, including date-only values.
     if 'start_datetime' in data or 'date' in data:
         changes['date'] = parse_datetime(data.get('start_datetime', data.get('date')), 'start_datetime')
@@ -32,13 +37,20 @@ def parse_datetime(value, field):
         parsed = datetime.fromisoformat(value)
         if parsed.tzinfo is not None:
             parsed = parsed.astimezone(PACIFIC).replace(tzinfo=None)
+        if Event.calendar_instant(parsed) is None:
+            raise ValueError('Nonexistent Pacific wall time')
         return parsed
     except (ValueError, TypeError, OverflowError) as exc:
         raise ValueError(f'{field} must be an ISO 8601 date or datetime') from exc
 
 
-def get_upcoming_events(*, limit, category=None, status=None):
+def get_upcoming_events(*, limit, category=None, status=None, promotion=False):
     now = datetime.now(PACIFIC).replace(tzinfo=None)
+    if promotion:
+        events = Event.query.filter(Event.status == 'scheduled', Event.date >= now)
+        if category:
+            events = events.filter_by(category=category)
+        return [event.to_dict() for event in events.order_by(Event.featured.desc(), Event.date, Event.id).limit(limit)]
     return [event.to_dict() for event in Event.all_by(
         category=category, status=status, start=now, limit=limit)]
 

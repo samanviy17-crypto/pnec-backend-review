@@ -7,6 +7,7 @@ from flask_migrate import upgrade
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.release import REVISION
 from app import create_app, db
 from app.config import Config
 from app.models.event import Event
@@ -136,4 +137,4 @@ def test_additive_migration_preserves_legacy_event_and_relationships(monkeypatch
         assert event.end_datetime is None
         assert (event.category, event.status) == ('community', 'scheduled')
         assert MediaPost.query.one().event_id == 42
-        assert app.test_client().get('/api/ready').json['schema_revision'] == '0002_events_calendar'
+        assert app.test_client().get('/api/ready').json['schema_revision'] == REVISION

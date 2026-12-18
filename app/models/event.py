@@ -1,6 +1,6 @@
 """Community events and their database operations."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -29,6 +29,7 @@ class Event(db.Model):
     image_url = db.Column(db.String(500))
     category = db.Column(db.String(32), nullable=False, default='community', server_default='community')
     status = db.Column(db.String(16), nullable=False, default='scheduled', server_default='scheduled')
+    featured = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -111,6 +112,15 @@ class Event(db.Model):
             db.session.rollback()
             raise
 
+    @staticmethod
+    def calendar_instant(value):
+        # The earlier occurrence is the historical default for repeated Pacific hours.
+        aware = value.replace(tzinfo=PACIFIC)
+        instant = aware.astimezone(timezone.utc)
+        if instant.astimezone(PACIFIC).replace(tzinfo=None) != value:
+            return None
+        return instant.isoformat()
+
     def to_dict(self):
         start = self.date.isoformat()
         return {
@@ -121,10 +131,13 @@ class Event(db.Model):
             'start_datetime': start,
             'end_datetime': self.end_datetime.isoformat() if self.end_datetime else None,
             'timezone': PACIFIC.key,
+            'start_utc': self.calendar_instant(self.date),
+            'end_utc': self.calendar_instant(self.end_datetime) if self.end_datetime else None,
             'location': self.location,
             'image_url': self.image_url,
             'category': self.category,
             'status': self.status,
+            'featured': self.featured,
             'created_by': self.created_by,
             'created_at': self.created_at.isoformat(),
             'updated_at': (self.updated_at or self.created_at).isoformat(),

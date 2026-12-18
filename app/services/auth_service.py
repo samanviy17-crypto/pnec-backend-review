@@ -5,7 +5,6 @@
 from werkzeug.security import generate_password_hash, check_password_hash
 from app import db
 from app.models.user import User, VALID_ROLES
-from app.utils.errors import ERROR_MESSAGES
 
 
 def create_user(email, password, display_name, neighborhood_id=None):
@@ -204,6 +203,8 @@ def update_user_profile(user, data):
             if not db.session.get(Neighborhood, value):
                 return invalid('Selected neighborhood does not exist.')
             updates['neighborhood_id'] = value
+        if user.role == 'coordinator' and updates['neighborhood_id'] != user.neighborhood_id:
+            return invalid('Ask staff to change your assigned coordinator neighborhood.', 'FORBIDDEN')
     for field, value in updates.items():
         setattr(user, field, value)
     try:

@@ -4,7 +4,6 @@
 from datetime import datetime
 from flask import Blueprint, request, jsonify
 from flask_login import current_user
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from app import db
 from app.models.page_override import PageOverride

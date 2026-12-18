@@ -2,13 +2,10 @@
 # Coverage for the v2 CMS API: sections registry, page read, draft patch ops,
 # render API, publish, preview tokens.
 
-import json
 from datetime import datetime, timedelta
 
-import pytest
 
 from app import db
-from app.models.page_template import PageTemplate, STATE_DRAFT, STATE_PUBLISHED
 from app.models.preview_token import PreviewToken
 from app.models.user import User
 
@@ -685,7 +682,7 @@ def test_draft_convenience_endpoint_returns_draft_not_published(client, app):
 
 def test_diff_detects_reorder(client, app):
     _login_admin(client, app)
-    a = client.patch('/api/cms/page/home/draft', json={
+    client.patch('/api/cms/page/home/draft', json={
         'patches': [{'op': 'add', 'type': 'hero'}]
     }).get_json()
     b = client.patch('/api/cms/page/home/draft', json={

@@ -12,18 +12,12 @@
 # This module addresses A02 Security Misconfiguration (OWASP Top 10
 # 2026, moved from #5 → #2): HTTP response headers that browsers
 # enforce as defense-in-depth, plus account lockout state, audit
-# event helpers, and constant-time comparisons.
+# event helpers.
 
-import hmac
-import os
-import secrets
 import time
 from collections import defaultdict
-from datetime import datetime, timedelta
-from functools import wraps
-from urllib.parse import urlparse
 
-from flask import current_app, request, jsonify, g
+from flask import current_app, request
 
 
 # ─── Account lockout ───────────────────────────────────────────────────────
@@ -184,18 +178,6 @@ def install_security_headers(app):
         if request.is_secure:
             h['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
         return response
-
-
-# ─── Constant-time comparison ──────────────────────────────────────────────
-
-
-def safe_compare(a: str, b: str) -> bool:
-    """Constant-time string comparison — avoids timing leaks on token
-    + bearer-token verification. Wraps hmac.compare_digest with the
-    string conversion."""
-    if a is None or b is None:
-        return False
-    return hmac.compare_digest(str(a).encode('utf-8'), str(b).encode('utf-8'))
 
 
 # ─── Sensitive event audit logging ─────────────────────────────────────────

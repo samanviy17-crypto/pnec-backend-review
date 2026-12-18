@@ -73,10 +73,6 @@ class CmsRegistry:
         entry = self.get(type_id)
         return entry['schema'] if entry else None
 
-    def get_template_source(self, type_id):
-        entry = self.get(type_id)
-        return entry['template_source'] if entry else None
-
     def default_settings(self, type_id):
         """Build a default settings dict from the schema's `default` values."""
         schema = self.get_schema(type_id)

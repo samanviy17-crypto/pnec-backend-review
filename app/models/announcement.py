@@ -21,9 +21,6 @@ class Announcement(db.Model):
     created_at = db.Column(db.DateTime,  nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime,  nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    def is_expired(self):
-        return self.expires_at is not None and datetime.utcnow() > self.expires_at
-
     def to_dict(self):
         return {
             'id':         self.id,

@@ -778,7 +778,7 @@ def list_revisions(page_slug):
     for r in rows:
         d = r.to_dict()
         u = users.get(r.created_by)
-        d['created_by_name'] = (u.name or u.uid) if u else ('?' if r.created_by else 'system')
+        d['created_by_name'] = (u.display_name or '?') if u else ('?' if r.created_by else 'system')
         out.append(d)
 
     return jsonify({'revisions': out, 'count': len(out)}), 200

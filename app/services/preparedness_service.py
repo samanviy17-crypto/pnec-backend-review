@@ -46,7 +46,7 @@ def evaluate_preparedness(answers, questions, recommendation_limit=3):
     Questions determine the denominator and recommendation order. Unknown answer
     keys never increase the score; absent answers count as not ready. The API
     still requires a complete boolean answer set before saving it.
-    AI-assisted implementation (OpenAI Codex); personal Create authorship and
+    AI-assisted implementation; personal Create authorship and
     eligibility must be established by the student, not inferred from this code.
     """
     ready = 0

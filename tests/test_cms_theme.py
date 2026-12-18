@@ -1,7 +1,6 @@
 # tests/test_cms_theme.py
 # Coverage for the theme tokens API.
 
-import pytest
 from app.models.user import User
 
 
@@ -119,3 +118,14 @@ def test_visibility_op_persists_device_list(client, app):
     assert 'cms-hide-tablet' in html
     assert 'cms-hide-mobile' in html
     assert 'cms-hide-desktop' not in html
+
+
+def test_draft_theme_css_is_not_cacheable_by_shared_caches(client, app):
+    assert client.get('/api/cms/theme.css?state=draft').status_code == 401
+    _login_admin(client, app)
+    draft = client.get('/api/cms/theme.css?state=draft')
+    assert draft.status_code == 200
+    assert draft.cache_control.private
+    assert draft.cache_control.no_store
+    published = client.get('/api/cms/theme.css')
+    assert published.cache_control.public

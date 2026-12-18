@@ -5,7 +5,7 @@
 import re
 import time
 from flask import Blueprint, request, jsonify
-from flask_login import login_user, logout_user, current_user, login_required
+from flask_login import login_user, logout_user
 
 from app.services.auth_service import create_user, authenticate_user
 from app.models.neighborhood import Neighborhood
@@ -240,7 +240,6 @@ def update_profile():
     Accepted fields: display_name, email, bio, avatar_url, phone, neighborhood_id
     Supports both session cookie and Bearer token auth.
     """
-    from app import db
     user = current_auth_user()
     if not user:
         return jsonify({'error': 'UNAUTHORIZED', 'message': 'Login required.'}), 401
@@ -248,8 +247,8 @@ def update_profile():
     from app.services.auth_service import update_user_profile
     updated, err = update_user_profile(user, request.get_json(silent=True))
     if err:
-        return error_response(err['key'], 409 if err['key'] == 'DUPLICATE_EMAIL' else 400,
-                              {'detail': err['detail']})
+        status = {'DUPLICATE_EMAIL': 409, 'FORBIDDEN': 403}.get(err['key'], 400)
+        return error_response(err['key'], status, {'detail': err['detail']})
     return jsonify({'message': 'Profile updated.', 'user': updated.to_dict()}), 200
 
 
@@ -299,6 +298,6 @@ def reset_password():
     if not isinstance(data, dict) or not isinstance(data.get('password'), str) or not 8 <= len(data['password']) <= 1024 or not isinstance(data.get('token'), str):
         return error_response('VALIDATION_FAILED', 400, {'detail': 'A reset link and a password of 8–1024 characters are required.'})
     if not reset_password_with_token(data['token'], data['password']):
-        return error_response('VALIDATION_FAILED', 400, {'detail': 'This reset link is invalid or expired. Request a new link.'})
+        return error_response('VALIDATION_FAILED', 400, {'code': 'RESET_LINK_INVALID', 'detail': 'This reset link is invalid or expired. Request a new link.'})
     logout_user()
     return jsonify({'message': 'Password updated. Sign in with your new password.'})

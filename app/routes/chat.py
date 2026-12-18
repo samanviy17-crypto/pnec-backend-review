@@ -1,5 +1,4 @@
 # app/routes/chat.py
-import json
 from datetime import datetime
 
 from flask import Blueprint, jsonify, request

@@ -1,5 +1,6 @@
 """Account preparedness and community tools, using the existing database/auth."""
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from urllib.parse import urlsplit
 from flask import Blueprint, jsonify, request
 from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
@@ -17,7 +18,16 @@ preparedness_bp = Blueprint('preparedness', __name__)
 
 @preparedness_bp.errorhandler(HTTPException)
 def validation_error(error):
-    return jsonify({'message': error.description}), error.code
+    payload = {'message': error.description}
+    validation_codes = {
+        'preparedness.publish_tip': 'WEEKLY_TIP_INVALID',
+        'preparedness.edit_tip': 'WEEKLY_TIP_INVALID',
+        'preparedness.household': 'CHECKLIST_INVALID',
+        'preparedness.quiz_submit': 'QUIZ_INCOMPLETE',
+    }
+    if error.code == 400 and request.endpoint in validation_codes:
+        payload['code'] = validation_codes[request.endpoint]
+    return jsonify(payload), error.code
 
 
 def body():
@@ -66,22 +76,45 @@ def quiz_submit():
     return jsonify(service.assessment(answers))
 
 
+def task_list(tasks):
+    if not tasks:
+        return []
+    signed_up = set()
+    rosters = {}
+    if current_user.is_authenticated:
+        task_ids = [task.id for task in tasks]
+        signed_up = {row.task_id for row in db.session.query(TaskSignup.task_id).filter(
+            TaskSignup.user_id == current_user.id, TaskSignup.task_id.in_(task_ids))}
+        # Restrict personal data before querying it, including for coordinators.
+        for task in tasks:
+            if current_user.role in ('staff', 'admin') or (
+                    current_user.role == 'coordinator' and current_user.neighborhood_id == task.neighborhood_id):
+                rosters[task.id] = []
+        if rosters:
+            rows = db.session.query(TaskSignup.task_id, User.display_name, User.email).join(
+                User, TaskSignup.user_id == User.id).filter(TaskSignup.task_id.in_(list(rosters)))
+            for task_id, name, email in rows:
+                rosters[task_id].append({'name': name, 'email': email})
+
+    result = []
+    for task in tasks:
+        item = {'id': task.id, 'title': task.title, 'description': task.description,
+                'neighborhood_id': task.neighborhood_id, 'starts_at': task.starts_at.isoformat() + 'Z',
+                'capacity': task.capacity, 'claimed_count': task.claimed_count,
+                'closed': task.closed, 'signed_up': task.id in signed_up}
+        if task.id in rosters:
+            item['volunteers'] = rosters[task.id]
+        result.append(item)
+    return result
+
+
 def task_dict(task):
-    mine = current_user.is_authenticated and db.session.get(TaskSignup, (task.id, current_user.id)) is not None
-    item = {'id': task.id, 'title': task.title, 'description': task.description,
-            'neighborhood_id': task.neighborhood_id, 'starts_at': task.starts_at.isoformat() + 'Z',
-            'capacity': task.capacity, 'claimed_count': task.claimed_count,
-            'closed': task.closed, 'signed_up': bool(mine)}
-    if current_user.is_authenticated and current_user.role in ('coordinator', 'staff', 'admin'):
-        if current_user.role != 'coordinator' or current_user.neighborhood_id == task.neighborhood_id:
-            item['volunteers'] = [{'name': u.display_name, 'email': u.email} for u in
-                User.query.join(TaskSignup, TaskSignup.user_id == User.id).filter(TaskSignup.task_id == task.id).all()]
-    return item
+    return task_list([task])[0]
 
 
 @preparedness_bp.get('/volunteer/tasks')
 def tasks():
-    return jsonify({'tasks': [task_dict(t) for t in VolunteerTask.query.order_by(VolunteerTask.starts_at).all()]})
+    return jsonify({'tasks': task_list(VolunteerTask.query.order_by(VolunteerTask.starts_at).all())})
 
 
 @preparedness_bp.post('/volunteer/tasks')
@@ -116,13 +149,12 @@ def task_close(task_id):
 @requires_auth
 def task_signup(task_id):
     db.get_or_404(VolunteerTask, task_id)
-    existing = db.session.get(TaskSignup, (task_id, current_user.id))
     if request.method == 'DELETE':
         removed = TaskSignup.query.filter_by(task_id=task_id, user_id=current_user.id).delete()
         if removed:
             VolunteerTask.query.filter_by(id=task_id).update({'claimed_count': VolunteerTask.claimed_count - 1})
         db.session.commit()
-    elif not existing:
+    elif db.session.get(TaskSignup, (task_id, current_user.id)) is None:
         # Atomic capacity reservation prevents oversubscribing the final slot.
         reserved = VolunteerTask.query.filter(VolunteerTask.id == task_id,
             VolunteerTask.closed.is_(False), VolunteerTask.starts_at > datetime.utcnow(),
@@ -140,9 +172,12 @@ def task_signup(task_id):
     return jsonify(task_dict(db.session.get(VolunteerTask, task_id)))
 
 
-def checkin_dict(row):
-    user = db.session.get(User, row.user_id)
-    return {'user_id': row.user_id, 'name': user.display_name, 'neighborhood_id': row.neighborhood_id,
+def with_names(query, model):
+    return query.join(User, User.id == model.user_id).add_columns(User.display_name)
+
+
+def checkin_dict(row, name):
+    return {'user_id': row.user_id, 'name': name, 'neighborhood_id': row.neighborhood_id,
             'status': row.status, 'note': row.note, 'updated_at': row.updated_at.isoformat() + 'Z'}
 
 
@@ -150,8 +185,9 @@ def checkin_dict(row):
 @requires_auth
 def check_ins():
     if request.method == 'GET':
-        rows = service.scoped(ResidentCheckIn.query, ResidentCheckIn, current_user).order_by(ResidentCheckIn.updated_at.desc()).all()
-        return jsonify({'check_ins': [checkin_dict(row) for row in rows]})
+        query = service.scoped(ResidentCheckIn.query, ResidentCheckIn, current_user)
+        rows = with_names(query, ResidentCheckIn).order_by(ResidentCheckIn.updated_at.desc())
+        return jsonify({'check_ins': [checkin_dict(row, name) for row, name in rows]})
     row = db.session.get(ResidentCheckIn, current_user.id)
     if request.method == 'DELETE':
         if row:
@@ -172,11 +208,13 @@ def check_ins():
     row.updated_at = datetime.utcnow()
     db.session.add(row)
     db.session.commit()
-    return jsonify(checkin_dict(row))
+    return jsonify(checkin_dict(row, current_user.display_name))
 
 
-def drive_dict(drive):
-    pledged = db.session.query(db.func.coalesce(db.func.sum(SupplyPledge.quantity), 0)).filter_by(drive_id=drive.id, fulfilled=False).scalar()
+def drive_dict(drive, pledged=None):
+    if pledged is None:
+        pledged = db.session.query(db.func.sum(SupplyPledge.quantity)).filter_by(
+            drive_id=drive.id, fulfilled=False).scalar() or 0
     return {'id': drive.id, 'title': drive.title, 'description': drive.description,
             'unit': drive.unit, 'goal': drive.goal, 'received': drive.received,
             'pledged': pledged, 'closed': drive.closed,
@@ -185,7 +223,11 @@ def drive_dict(drive):
 
 @preparedness_bp.get('/supply-drives')
 def drives():
-    return jsonify({'drives': [drive_dict(d) for d in SupplyDrive.query.order_by(SupplyDrive.id.desc()).all()]})
+    totals = db.session.query(SupplyPledge.drive_id, db.func.sum(SupplyPledge.quantity).label('quantity')).filter_by(
+        fulfilled=False).group_by(SupplyPledge.drive_id).subquery()
+    rows = SupplyDrive.query.outerjoin(totals, SupplyDrive.id == totals.c.drive_id).add_columns(
+        totals.c.quantity).order_by(SupplyDrive.id.desc())
+    return jsonify({'drives': [drive_dict(drive, total or 0) for drive, total in rows]})
 
 
 @preparedness_bp.post('/supply-drives')
@@ -215,7 +257,7 @@ def drive_close(drive_id):
 @preparedness_bp.route('/supply-drives/<int:drive_id>/pledges', methods=['GET', 'POST'])
 @requires_auth
 def pledges(drive_id):
-    drive = db.get_or_404(SupplyDrive, drive_id)
+    db.get_or_404(SupplyDrive, drive_id)
     if request.method == 'POST':
         quantity = service.integer(body(), 'quantity')
         # Serialize against closing the drive while pledging.
@@ -231,7 +273,7 @@ def pledges(drive_id):
     if current_user.role not in ('staff', 'admin'):
         query = query.filter_by(user_id=current_user.id)
     return jsonify({'pledges': [{'id': p.id, 'quantity': p.quantity, 'fulfilled': p.fulfilled,
-        'name': db.session.get(User, p.user_id).display_name} for p in query.all()]})
+        'name': name} for p, name in with_names(query, SupplyPledge)]})
 
 
 @preparedness_bp.patch('/supply-pledges/<int:pledge_id>/receive')
@@ -245,8 +287,10 @@ def receive_pledge(pledge_id):
     return jsonify(drive_dict(db.session.get(SupplyDrive, pledge.drive_id)))
 
 
-def hazard_dict(row):
-    return {'id': row.id, 'name': db.session.get(User, row.user_id).display_name,
+def hazard_dict(row, name=None):
+    if name is None:
+        name = db.session.get(User, row.user_id).display_name
+    return {'id': row.id, 'name': name,
         'neighborhood_id': row.neighborhood_id, 'category': row.category, 'location': row.location,
         'description': row.description, 'status': row.status, 'created_at': row.created_at.isoformat() + 'Z'}
 
@@ -256,7 +300,8 @@ def hazard_dict(row):
 def hazards():
     if request.method == 'GET':
         query = service.scoped(HazardReport.query, HazardReport, current_user)
-        return jsonify({'hazards': [hazard_dict(h) for h in query.order_by(HazardReport.created_at.desc()).all()]})
+        rows = with_names(query, HazardReport).order_by(HazardReport.created_at.desc())
+        return jsonify({'hazards': [hazard_dict(row, name) for row, name in rows]})
     data = body()
     if data.get('category') not in ('tree', 'route', 'hydrant', 'other'):
         raise BadRequest('Choose a hazard category.')
@@ -296,44 +341,94 @@ def weekly():
         highest = max(('fire', 'flood', 'heat'), key=lambda k: risk.get(k + '_score', 0))
         if risk.get(highest + '_score', 0) >= 5:
             threat = highest
-    tips = WeeklyTip.query.filter(WeeklyTip.week_start <= week, WeeklyTip.week_start >= week - timedelta(days=6),
-        WeeklyTip.threat.in_(('general', threat))).order_by(WeeklyTip.id.desc()).all()
-    # Weekly rotation links to existing preparedness content; no invented live alerts.
-    rotating = [
-        ('Review your kit', 'Check the kit checklist and replace expired supplies.'),
-        ('Review your household plan', 'Confirm your meeting point and review neighborhood evacuation information.'),
-        ('Connect with your neighbors', 'Check upcoming training events and available volunteer shifts.'),
-        ('Review your contacts', 'Update your printed household emergency contacts.'),
-    ]
-    title, text = rotating[week.toordinal() // 7 % len(rotating)]
-    if threat != 'general':
-        title = {'fire': 'Wildfire preparedness this week', 'flood': 'Flood preparedness this week', 'heat': 'Heat preparedness this week'}[threat]
-        text = 'Review the ' + {'fire': 'wildfire', 'flood': 'flood', 'heat': 'extreme heat'}[threat] + ' preparedness resources and local official alerts. Review your household plan and neighborhood resources.'
+    tips = WeeklyTip.query.filter_by(week_start=week, published=True).filter(
+        WeeklyTip.threat.in_(('general', threat))).order_by(
+        (WeeklyTip.threat == threat).desc(), WeeklyTip.id.desc()).all()
+    language = request.args.get('lang', 'en')
     # Existing event forms store local wall-clock dates without a timezone.
     now = datetime.now(PACIFIC).replace(tzinfo=None)
     events = Event.all_by(status='scheduled', start=now, end=now + timedelta(days=7))
     return jsonify({'week_start': week.isoformat(), 'threat': threat,
         'risk_available': risk is not None, 'risk_is_stale': risk.get('is_stale', False) if risk else None,
         'risk_updated_at': risk.get('updated_at') if risk else None,
-        'tips': [{'title': t.title, 'body': t.body, 'threat': t.threat} for t in tips] or [{'title': title, 'body': text, 'threat': threat}],
+        'tips': [public_tip(tip, language) for tip in tips],
         'events': [e.to_dict() for e in events]})
 
 
-@preparedness_bp.post('/preparedness/weekly')
-@requires_min_role('staff')
-def publish_tip():
-    data = body()
-    if data.get('threat') not in ('general', 'fire', 'flood', 'heat'):
+def public_tip(tip, language):
+    translation = (tip.translations or {}).get(language)
+    return {
+        'title': translation['title'] if translation else tip.title,
+        'body': translation['body'] if translation else tip.body,
+        'language': language if translation else 'en',
+        'threat': tip.threat, 'source_url': tip.source_url,
+    }
+
+
+def editor_tip(tip):
+    return {'id': tip.id, **public_tip(tip, 'en'), 'week_start': tip.week_start.isoformat(),
+            'published': tip.published, 'translations': tip.translations or {}}
+
+
+def update_tip(tip, data):
+    threat = data.get('threat')
+    if threat not in ('general', 'fire', 'flood', 'heat'):
         raise BadRequest('Choose general, fire, flood, or heat.')
     try:
-        from datetime import date
         week = date.fromisoformat(data.get('week_start', ''))
         if week.weekday() != 0:
             raise ValueError()
     except (ValueError, TypeError):
         raise BadRequest('week_start must be the Monday date in YYYY-MM-DD format.')
-    tip = WeeklyTip(title=service.string(data, 'title', 200, True),
-        body=service.string(data, 'body', 3000, True), threat=data['threat'], week_start=week)
+    published = data.get('published', False)
+    if type(published) is not bool:
+        raise BadRequest('published must be a boolean.')
+    source = service.string(data, 'source_url', 500)
+    if source:
+        try:
+            url = urlsplit(source)
+            if url.scheme != 'https' or not url.hostname or url.username or url.password:
+                raise ValueError()
+        except ValueError:
+            raise BadRequest('Use an HTTPS source link.')
+    translations = data.get('translations', {})
+    if not isinstance(translations, dict) or translations.keys() - {'es', 'hi', 'ko', 'ar', 'zh'}:
+        raise BadRequest('Use a supported translation language.')
+    localized = {}
+    for lang, entry in translations.items():
+        if not isinstance(entry, dict):
+            raise BadRequest('Each translation needs a title and tip.')
+        localized[lang] = {'title': service.string(entry, 'title', 200, True),
+                           'body': service.string(entry, 'body', 3000, True)}
+    title = service.string(data, 'title', 200, True)
+    text = service.string(data, 'body', 3000, True)
+    tip.title, tip.body, tip.week_start, tip.threat = title, text, week, threat
+    tip.published, tip.source_url, tip.translations = published, source or None, localized
+
+
+@preparedness_bp.get('/preparedness/weekly/manage')
+@requires_min_role('staff')
+def list_tips():
+    return jsonify(tips=[editor_tip(row) for row in WeeklyTip.query.order_by(
+        WeeklyTip.week_start.desc(), WeeklyTip.id.desc())])
+
+
+@preparedness_bp.post('/preparedness/weekly')
+@requires_min_role('staff')
+def publish_tip():
+    tip = WeeklyTip()
+    update_tip(tip, body())
     db.session.add(tip)
     db.session.commit()
-    return jsonify({'id': tip.id}), 201
+    return jsonify(editor_tip(tip)), 201
+
+
+@preparedness_bp.patch('/preparedness/weekly/manage/<int:tip_id>')
+@requires_min_role('staff')
+def edit_tip(tip_id):
+    tip = db.get_or_404(WeeklyTip, tip_id)
+    current = editor_tip(tip)
+    current.update(body())
+    update_tip(tip, current)
+    db.session.commit()
+    return jsonify(editor_tip(tip))

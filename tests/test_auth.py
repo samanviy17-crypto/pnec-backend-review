@@ -1,7 +1,6 @@
 """Account lifecycle, recovery mail, cookie and bearer regression tests."""
 import re
 import pytest
-from app import db
 from app.models.user import User
 from app.routes.auth import _rate_buckets
 from app.utils.security import _failed_attempts, _locked_until

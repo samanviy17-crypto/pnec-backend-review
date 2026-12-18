@@ -45,3 +45,13 @@ App/automation scope confirmation. Do not copy deployment workflows or CNAME int
 a new default branch: an initial push could otherwise run main-triggered jobs.
 Keep future review repositories private, Actions disabled, Pages unconfigured,
 and production credentials/integrations absent. No merge or deployment is approved.
+
+## Legacy Admin Hub content API
+
+| Method and path | Access | Response |
+| --- | --- | --- |
+| `GET /api/faq` | Administrator | `200` with a `faqs` array ordered by category and item ID |
+| `DELETE /api/faq/<item_id>` | Administrator | `204` after deleting the item and its feedback in one transaction. Unknown IDs return `404` with `FAQ_ENTRY_NOT_FOUND`. |
+| `DELETE /api/media/<post_id>` | Administrator | `204` after deleting the gallery entry. Unknown IDs return `404` with `MEDIA_POST_NOT_FOUND`. |
+
+Guests receive `401` and other signed-in roles receive `403`. Existing session and bearer checks apply. Media deletion retains the underlying asset because other posts or site content can reference the same URL.

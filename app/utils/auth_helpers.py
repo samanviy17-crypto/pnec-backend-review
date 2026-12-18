@@ -24,3 +24,9 @@ def current_auth_user():
     if current_user.is_authenticated:
         return current_user
     return None
+
+
+def is_current_admin():
+    """Use the same authenticated identity for publishing and volunteer access."""
+    user = current_auth_user()
+    return bool(user and user.role == 'admin')

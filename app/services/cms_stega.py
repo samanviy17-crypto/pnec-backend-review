@@ -62,14 +62,3 @@ def decode(text):
         return json.loads(payload_str), remaining
     except (ValueError, TypeError):
         return payload_str, remaining
-
-
-def cms_stega_filter(value, field_id, *, section_id=None):
-    """Liquid filter helper. Wraps `value` with stega payload `{sid, field}`.
-    Used like: `{{ settings.headline | cms_stega: 'headline' }}` — section_id
-    is injected by the renderer into the template context so the filter can
-    pick it up implicitly via a Liquid helper, OR passed positionally."""
-    if not section_id:
-        return value
-    payload = {'sid': str(section_id), 'field': str(field_id)}
-    return encode(payload, value)

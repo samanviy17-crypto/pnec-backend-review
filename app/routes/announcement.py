@@ -40,16 +40,16 @@ def create_announcement():
     level   = (data.get('level') or 'info').strip()
 
     if not message:
-        return error_response('VALIDATION_FAILED', 400, {'detail': 'message is required'})
+        return error_response('VALIDATION_FAILED', 400, {'code': 'ANNOUNCEMENT_INVALID', 'detail': 'message is required'})
     if level not in VALID_LEVELS:
-        return error_response('VALIDATION_FAILED', 400, {'detail': f'level must be one of {VALID_LEVELS}'})
+        return error_response('VALIDATION_FAILED', 400, {'code': 'ANNOUNCEMENT_INVALID', 'detail': f'level must be one of {VALID_LEVELS}'})
 
     expires_at = None
     if data.get('expires_at'):
         try:
             expires_at = datetime.fromisoformat(data['expires_at'].replace('Z', '+00:00')).replace(tzinfo=None)
         except ValueError:
-            return error_response('VALIDATION_FAILED', 400, {'detail': 'expires_at must be ISO 8601'})
+            return error_response('VALIDATION_FAILED', 400, {'code': 'ANNOUNCEMENT_INVALID', 'detail': 'expires_at must be ISO 8601'})
 
     ann = Announcement(
         message=message,
@@ -76,7 +76,7 @@ def update_announcement(ann_id):
         ann.message = (data['message'] or '').strip() or ann.message
     if 'level' in data:
         if data['level'] not in VALID_LEVELS:
-            return error_response('VALIDATION_FAILED', 400, {'detail': f'level must be one of {VALID_LEVELS}'})
+            return error_response('VALIDATION_FAILED', 400, {'code': 'ANNOUNCEMENT_INVALID', 'detail': f'level must be one of {VALID_LEVELS}'})
         ann.level = data['level']
     if 'is_active' in data:
         ann.is_active = bool(data['is_active'])
@@ -87,7 +87,7 @@ def update_announcement(ann_id):
             try:
                 ann.expires_at = datetime.fromisoformat(data['expires_at'].replace('Z', '+00:00')).replace(tzinfo=None)
             except ValueError:
-                return error_response('VALIDATION_FAILED', 400, {'detail': 'expires_at must be ISO 8601'})
+                return error_response('VALIDATION_FAILED', 400, {'code': 'ANNOUNCEMENT_INVALID', 'detail': 'expires_at must be ISO 8601'})
 
     ann.updated_at = datetime.utcnow()
     db.session.commit()
